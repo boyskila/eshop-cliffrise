@@ -1,4 +1,12 @@
+import { readdirSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
+
+const gallery2026ImageNames = readdirSync(
+  new URL('../src/assets/images/gallery/2026/', import.meta.url),
+)
+  .filter((name) => /^CliffriseTetevenMeetup2026_\d+\.webp$/.test(name))
+  .map((name) => name.slice(0, -'.webp'.length))
+  .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
 
 const getPanel = (page: Page, year: '2025' | '2026') =>
   page.locator(`.overflow-x-hidden > [data-year-panel="${year}"]`)
@@ -23,16 +31,17 @@ test.describe('Events Section', () => {
     await expect(panel2026).toBeVisible()
 
     const images = panel2026.locator('img')
-    await expect(images).toHaveCount(21)
     await expect(images.first()).toBeVisible()
-    await expect(images.first()).toHaveAttribute(
-      'src',
-      /CliffriseTetevenMeetup2026_1\..*\.webp/,
-    )
-    await expect(images.last()).toHaveAttribute(
-      'src',
-      /CliffriseTetevenMeetup2026_20\..*\.webp/,
-    )
+    await expect
+      .poll(() =>
+        images.evaluateAll((elements) =>
+          elements.map(
+            (image) =>
+              image.getAttribute('src')?.split('/').pop()?.split('.')[0],
+          ),
+        ),
+      )
+      .toEqual(gallery2026ImageNames)
   })
 
   test('2025 panel is hidden by default', async ({ page }) => {
