@@ -23,7 +23,7 @@ test.describe('Events Section', () => {
     await expect(panel2026).toBeVisible()
 
     const images = panel2026.locator('img')
-    await expect(images).toHaveCount(20)
+    await expect(images).toHaveCount(21)
     await expect(images.first()).toBeVisible()
     await expect(images.first()).toHaveAttribute(
       'src',
@@ -31,7 +31,7 @@ test.describe('Events Section', () => {
     )
     await expect(images.last()).toHaveAttribute(
       'src',
-      /CliffriseTetevenMeetup2026_20\..*\.webp/,
+      /CliffriseTetevenMeetup2026_21\..*\.webp/,
     )
   })
 
