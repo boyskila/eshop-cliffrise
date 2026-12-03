@@ -69,7 +69,7 @@ export default (props: {
                     )}
                   </a>
                   <div class="flex justify-between w-full gap-2">
-                    <div class="flex flex-col gap-1 md:gap-2 lg:gap-3">
+                    <div class="flex min-w-0 flex-col gap-1 wrap-break-word md:gap-2 lg:gap-3">
                       <a
                         href={href}
                         class="
@@ -80,7 +80,7 @@ export default (props: {
                           hover:underline
                           underline-offset-4
                           font-semibold
-                          leading-5"
+                          leading-[1.2]"
                       >
                         {name}
                       </a>
@@ -100,7 +100,7 @@ export default (props: {
                         phone-portrait:h-9
                         phone-landscape:h-9
                         flex items-center justify-center
-                        max-h-10 w-20
+                        h-10 w-20 shrink-0
                         text-base
                         bg-black text-white lg:text-lg
                         leading-none tracking-[2px] uppercase"
