@@ -1,0 +1,226 @@
+import { expect, test } from '@playwright/test'
+
+test.describe('Teteven climbing guide map', () => {
+  test('opens the guide directly and activates a sector from its map label', async ({
+    page,
+  }) => {
+    await page.goto('/en/climbing-guide/')
+    await expect(
+      page.locator('header a[href="/en/climbing-guide/"]'),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('heading', { name: 'Teteven Climbing Guide' }),
+    ).toBeVisible()
+
+    const map = page.locator('[data-guide-map]')
+    await expect(page.locator('#teteven-map-zoom img')).toHaveAttribute(
+      'src',
+      /teteven-map-en/,
+    )
+    await expect(map.locator('image')).toHaveAttribute(
+      'href',
+      '/assets/climbing-guide/teteven-map-names-en.svg',
+    )
+    await expect(map.locator('a.guide-label')).toHaveCount(11)
+    const artworkCredit = map.getByRole('link', {
+      name: 'Illustrations by Vihra Ivanova',
+    })
+    await expect(artworkCredit).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/vihra_ivanova/',
+    )
+    await expect(artworkCredit).toHaveAttribute('target', '_blank')
+    await map.locator('[data-guide-link="blue-wheel"] rect').click()
+    await expect(page).toHaveURL(
+      /\/en\/climbing-areas\/#area-panel-blue-wheel$/,
+    )
+    await expect(
+      page.getByRole('button', { name: 'Blue Wheel' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      page.getByRole('table', { name: 'Climbing routes at Blue Wheel' }),
+    ).toBeVisible()
+  })
+
+  test('zooms the Teteven map in place without opening a dialog', async ({
+    page,
+  }) => {
+    await page.goto('/en/climbing-guide/')
+
+    const viewer = page.locator('#teteven-map-zoom')
+    const image = viewer.getByRole('img', {
+      name: /Illustrated map of Teteven/,
+    })
+    const imageWidth = () =>
+      image.evaluate((mapImage) => mapImage.getBoundingClientRect().width)
+    const zoomLevel = viewer.locator('[data-map-zoom-level]')
+    await expect(zoomLevel).toHaveText('100%')
+    const fitWidth = await imageWidth()
+
+    await viewer.getByRole('button', { name: 'Zoom in', exact: true }).click()
+    await expect(zoomLevel).toHaveText('125%')
+    await expect.poll(imageWidth).toBeGreaterThan(fitWidth)
+    await expect(page.locator('dialog[open]')).toHaveCount(0)
+
+    await viewer.getByRole('button', { name: 'Fit map' }).click()
+    await expect(zoomLevel).toHaveText('100%')
+    await expect.poll(imageWidth).toBe(fitWidth)
+  })
+
+  test('double-taps to zoom around the tapped point on mobile', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/en/climbing-guide/')
+
+    const viewer = page.locator('#teteven-map-zoom')
+    const viewport = viewer.locator('[data-map-viewport]')
+    const level = viewer.locator('[data-map-zoom-level]')
+    const tapPoint = await viewport.evaluate((element) => {
+      const bounds = element.getBoundingClientRect()
+      return {
+        x: bounds.width * 0.35,
+        y: bounds.height * 0.5,
+      }
+    })
+    const mapPointBefore = await viewport.evaluate((element, tapPoint) => {
+      const image = element.querySelector('img')
+      const bounds = image?.getBoundingClientRect()
+      if (!bounds) {
+        throw new Error('Map image is missing')
+      }
+      const viewportBounds = element.getBoundingClientRect()
+      return {
+        x: (viewportBounds.left + tapPoint.x - bounds.left) / bounds.width,
+        y: (viewportBounds.top + tapPoint.y - bounds.top) / bounds.height,
+      }
+    }, tapPoint)
+
+    await viewport.evaluate((element, tapPoint) => {
+      const bounds = element.getBoundingClientRect()
+      const clientX = bounds.left + tapPoint.x
+      const clientY = bounds.top + tapPoint.y
+      for (let tapIndex = 0; tapIndex < 2; tapIndex += 1) {
+        const eventOptions = {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true,
+          button: 0,
+          clientX,
+          clientY,
+        }
+        element.dispatchEvent(new PointerEvent('pointerdown', eventOptions))
+        element.dispatchEvent(new PointerEvent('pointerup', eventOptions))
+      }
+    }, tapPoint)
+
+    await expect(level).toHaveText('125%')
+    const mapPointAfter = await viewport.evaluate((element, tapPoint) => {
+      const image = element.querySelector('img')
+      const bounds = image?.getBoundingClientRect()
+      if (!bounds) {
+        throw new Error('Map image is missing')
+      }
+      const viewportBounds = element.getBoundingClientRect()
+      return {
+        x: (viewportBounds.left + tapPoint.x - bounds.left) / bounds.width,
+        y: (viewportBounds.top + tapPoint.y - bounds.top) / bounds.height,
+      }
+    }, tapPoint)
+    expect(mapPointAfter.x).toBeCloseTo(mapPointBefore.x, 3)
+    expect(mapPointAfter.y).toBeCloseTo(mapPointBefore.y, 3)
+  })
+
+  test('uses the Bulgarian label layer and respects reduced motion', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/en/climbing-guide/')
+    await page.getByRole('link', { name: 'Switch to Bulgarian' }).click()
+
+    await expect(page).toHaveURL(/\/bg\/climbing-guide\/$/)
+    const map = page.locator('[data-guide-map]')
+    await expect(page.locator('#teteven-map-zoom img')).toHaveAttribute(
+      'src',
+      /teteven-map-bg/,
+    )
+    const artwork = map.locator('image')
+    await expect(artwork).toHaveAttribute(
+      'href',
+      '/assets/climbing-guide/teteven-map-names-bg.svg',
+    )
+    const artworkUrl = await artwork.evaluate(
+      (image: SVGImageElement) => image.href.baseVal,
+    )
+    await expect(await page.request.get(artworkUrl)).toBeOK()
+    const label = map.locator(
+      '[data-guide-link="the-waterfall"] .guide-label-art',
+    )
+    await expect(label).toHaveCSS('animation-name', 'none')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(label).toHaveCSS('animation-name', /label-pulse/)
+    await map.locator('[data-guide-link="the-waterfall"] rect').click()
+    await expect(page).toHaveURL(
+      /\/bg\/climbing-areas\/#area-panel-the-waterfall$/,
+    )
+    await expect(
+      page.getByRole('button', { name: 'Водопада' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('provides Google Maps links for landmarks and usable links on mobile', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/en/climbing-guide/')
+
+    const map = page.locator('[data-guide-map]')
+    await expect
+      .poll(() =>
+        map
+          .locator('..')
+          .locator('img')
+          .evaluate((image: HTMLImageElement) => {
+            const firstCandidate = image.srcset.split(' ')[0]
+            return (
+              image.naturalWidth > 0 &&
+              image.currentSrc ===
+                new URL(firstCandidate, document.baseURI).href
+            )
+          }),
+      )
+      .toBe(true)
+    const googleMapsSearch =
+      /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/
+    const destinations = {
+      approachParking:
+        'https://www.google.com/maps/search/?api=1&query=42.911185,24.25798&basemap=satellite',
+      valleyParking:
+        'https://www.google.com/maps/search/?api=1&query=42.92444,24.242523&basemap=satellite',
+      stadium: googleMapsSearch,
+      centre: googleMapsSearch,
+      shelter:
+        /^https:\/\/www\.google\.com\/maps\/place\/.*!3d42\.9165475!4d24\.2486903!/,
+    }
+    const urls = new Set()
+    for (const [id, destination] of Object.entries(destinations)) {
+      const link = map.locator(`[data-guide-link="${id}"]`)
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('href', destination)
+      urls.add(await link.getAttribute('href'))
+    }
+    expect(urls.size).toBe(5)
+
+    const sectors = page.getByRole('navigation', {
+      name: 'Climbing sectors',
+      exact: true,
+    })
+    await sectors.getByRole('link', { name: 'The Roofs' }).click()
+    await expect(page).toHaveURL(/\/en\/climbing-areas\/#area-panel-the-roofs$/)
+    await expect(
+      page.getByRole('table', { name: 'Climbing routes at The Roofs' }),
+    ).toBeVisible()
+  })
+})
