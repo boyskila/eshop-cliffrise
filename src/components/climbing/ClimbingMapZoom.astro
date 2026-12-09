@@ -4,59 +4,43 @@ import type { Translations } from '@types'
 interface Props {
   id: string
   text: Translations['climbingAreasPage']
-  inline?: boolean
-  closeLabel?: string
 }
 
-const { id, text, inline = false, closeLabel } = Astro.props
+const { id, text } = Astro.props
 ---
 
 <div id={id} data-map-zoom-viewer>
-  <div class="mb-2 flex items-center justify-between gap-2">
-    <div
-      role="group"
-      aria-label={text.mapZoomControls}
-      class="flex items-center gap-1"
+  <div
+    role="group"
+    aria-label={text.mapZoomControls}
+    class="mb-2 flex items-center gap-1"
+  >
+    <button
+      type="button"
+      data-map-zoom-out
+      aria-label={text.mapZoomOut}
+      class="zoom-control text-xl"
+      disabled>−</button
     >
-      <button
-        type="button"
-        data-map-zoom-out
-        aria-label={text.mapZoomOut}
-        class="zoom-control text-xl"
-        disabled>−</button
-      >
-      <button
-        type="button"
-        data-map-zoom-in
-        aria-label={text.mapZoomIn}
-        class="zoom-control text-xl">+</button
-      >
-      <output
-        data-map-zoom-level
-        aria-live="off"
-        class="min-w-[4ch] px-1 text-center text-sm tabular-nums">100%</output
-      >
-      <button
-        type="button"
-        data-map-zoom-fit
-        class="zoom-control px-2 text-sm"
-        disabled
-      >
-        {text.mapZoomFit}
-      </button>
-    </div>
-    {
-      closeLabel && (
-        <button
-          type="button"
-          data-map-zoom-close
-          aria-label={closeLabel}
-          class="cursor-pointer p-2 text-2xl leading-none"
-        >
-          &times;
-        </button>
-      )
-    }
+    <button
+      type="button"
+      data-map-zoom-in
+      aria-label={text.mapZoomIn}
+      class="zoom-control text-xl">+</button
+    >
+    <output
+      data-map-zoom-level
+      aria-live="off"
+      class="min-w-[4ch] px-1 text-center text-sm tabular-nums">100%</output
+    >
+    <button
+      type="button"
+      data-map-zoom-fit
+      class="zoom-control px-2 text-sm"
+      disabled
+    >
+      {text.mapZoomFit}
+    </button>
   </div>
 
   <div
@@ -65,10 +49,7 @@ const { id, text, inline = false, closeLabel } = Astro.props
     aria-label={text.mapViewport}
     aria-describedby={`${id}-zoom-help`}
     tabindex="0"
-    class:list={[
-      'map-viewport relative flex w-full touch-none select-none flex-col overflow-auto overscroll-contain bg-[#f7f7f7]',
-      inline ? 'h-auto max-h-[80dvh]' : 'h-[min(76dvh,calc(100dvh-7rem))]',
-    ]}
+    class="map-viewport relative flex h-auto max-h-[80dvh] w-full touch-none select-none flex-col overflow-auto overscroll-contain bg-[#f7f7f7]"
   >
     <div data-map-surface class="m-auto w-full shrink-0">
       <slot />
@@ -89,7 +70,6 @@ const { id, text, inline = false, closeLabel } = Astro.props
   for (const viewer of document.querySelectorAll<HTMLElement>(
     '[data-map-zoom-viewer]',
   )) {
-    const dialog = viewer.closest('dialog')
     const viewport = viewer.querySelector<HTMLElement>('[data-map-viewport]')
     const surface = viewer.querySelector<HTMLElement>('[data-map-surface]')
     const map = surface?.querySelector('[data-climbing-map], [data-guide-map]')
@@ -103,9 +83,6 @@ const { id, text, inline = false, closeLabel } = Astro.props
     )
     const level = viewer.querySelector<HTMLOutputElement>(
       '[data-map-zoom-level]',
-    )
-    const closeButton = viewer.querySelector<HTMLButtonElement>(
-      '[data-map-zoom-close]',
     )
     if (
       !viewport ||
@@ -145,6 +122,7 @@ const { id, text, inline = false, closeLabel } = Astro.props
     const setWidth = (requested: number) => {
       width = Math.min(sourceWidth, Math.max(fitWidth, requested))
       surface.style.width = `${width}px`
+      image.sizes = `${Math.ceil(width)}px`
       const fitted = width <= fitWidth + 0.5
       zoomOut.disabled = fitted
       fitButton.disabled = fitted
@@ -181,27 +159,15 @@ const { id, text, inline = false, closeLabel } = Astro.props
       map.dispatchEvent(new Event('map-view-change'))
     }
 
-    if (dialog) {
-      const opener = document.querySelector<HTMLButtonElement>(
-        `[data-open-map-dialog="${dialog.id}"]`,
-      )
-      opener?.addEventListener('click', () => {
-        dialog.showModal()
-        fit()
-      })
-    } else {
-      fit()
-    }
+    // Keep the viewport at its fitted height while the image grows inside it.
+    viewport.style.aspectRatio = String(ratio)
+    fit()
 
     zoomIn.addEventListener('click', () => zoomTo(width * zoomStep))
     zoomOut.addEventListener('click', () => zoomTo(width / zoomStep))
     fitButton.addEventListener('click', fit)
-    closeButton?.addEventListener('click', () => dialog?.close())
 
     new ResizeObserver(() => {
-      if (dialog && !dialog.open) {
-        return
-      }
       const nextFit = getFitWidth()
       if (!nextFit || nextFit === fitWidth) {
         return
@@ -331,6 +297,12 @@ const { id, text, inline = false, closeLabel } = Astro.props
 
     const endPointer = (event: PointerEvent) => {
       const point = pointAt(event)
+      const target = event.target
+      const isRouteTarget =
+        target instanceof Element &&
+        target.closest(
+          '[data-map-route], [data-route-hit], [data-map-marker], [data-supporting-pitch]',
+        ) !== null
       const isTap =
         event.type === 'pointerup' &&
         event.pointerType === 'touch' &&
@@ -339,7 +311,8 @@ const { id, text, inline = false, closeLabel } = Astro.props
         dragStart &&
         distance(point, dragStart) <= 5
 
-      if (isTap) {
+      // Route lines and markers use the second tap to open the route table.
+      if (isTap && !isRouteTarget) {
         const isDoubleTap =
           lastTap &&
           event.timeStamp - lastTap.time <= doubleTapInterval &&
@@ -383,11 +356,6 @@ const { id, text, inline = false, closeLabel } = Astro.props
       },
       { capture: true },
     )
-    dialog?.addEventListener('close', () => {
-      pointers.clear()
-      suppressClick = false
-      viewport.removeAttribute('data-panning')
-    })
   }
 </script>
 

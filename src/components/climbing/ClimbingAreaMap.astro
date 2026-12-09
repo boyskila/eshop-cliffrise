@@ -6,8 +6,6 @@ import type { Translations } from '@types'
 interface Props {
   text: Translations['climbingAreasPage']
   previewId: string
-  eager?: boolean
-  fullResolution?: boolean
   areaId: string
   alt: string
   artwork: {
@@ -25,34 +23,58 @@ interface Props {
     gradeIndex: number
     gradeEndIndex?: number
     extendsRoute?: number
+    continuesFrom?: number
   }[]
 }
 
-const {
-  text,
-  routes,
-  previewId,
-  eager = false,
-  fullResolution = false,
-  areaId,
-  alt,
-  artwork,
-  showLength,
-} = Astro.props
+const { text, routes, previewId, areaId, alt, artwork, showLength } =
+  Astro.props
 const { image, routes: routeArtwork, transform } = artwork
+const supportingPitches = new Set(routes.map((route) => route.continuesFrom))
+const routesByNumber = new Map(routes.map((route) => [route.number, route]))
+const earlierPitches = (previous: number | undefined) => {
+  const pitches = new Set<number>()
+  while (previous !== undefined && !pitches.has(previous)) {
+    pitches.add(previous)
+    previous = routesByNumber.get(previous)?.continuesFrom
+  }
+  return [...pitches].reverse()
+}
+const routePaths = routes.map((route) => ({
+  ...route,
+  earlier: earlierPitches(route.continuesFrom),
+}))
+// Put base-route hit strokes above extensions so shared lines resolve to the base.
+const routeHitOrder = [...routePaths].sort((first, second) => {
+  const firstBase = first.extendsRoute ?? first.number
+  const secondBase = second.extendsRoute ?? second.number
+  if (firstBase !== secondBase) {
+    return firstBase - secondBase
+  }
+  return (
+    Number(first.extendsRoute === undefined) -
+    Number(second.extendsRoute === undefined)
+  )
+})
+const pitchChains = new Map<number, number[]>()
+for (const { number, earlier } of routePaths) {
+  const firstPitch = earlier[0]
+  if (firstPitch === undefined) continue
+  const chain = pitchChains.get(firstPitch) ?? [firstPitch]
+  chain.push(number)
+  pitchChains.set(firstPitch, chain)
+}
 ---
 
 <div class="relative" data-climbing-map>
   <Image
     src={image}
-    widths={fullResolution ? undefined : [480, 960, 1440, image.width]}
-    sizes={fullResolution
-      ? undefined
-      : '(max-width: 767px) calc(100vw - 40px), (max-width: 1023px) calc(100vw - 80px), (max-width: 1296px) 100vw, 1296px'}
+    widths={[480, 960, 1440, image.width]}
+    sizes="(max-width: 767px) calc(100vw - 40px), (max-width: 1023px) calc(100vw - 80px), (max-width: 1296px) 100vw, 1296px"
     format="webp"
     quality={90}
     draggable="false"
-    loading={eager ? 'eager' : 'lazy'}
+    loading="eager"
     {alt}
     class="block h-auto w-full"
   />
@@ -64,7 +86,17 @@ const { image, routes: routeArtwork, transform } = artwork
     <!-- The route artwork was cropped to its own bounds in the SVG export. -->
     <g {transform}>
       {
-        routes.map(
+        routes
+          .filter(({ number }) => supportingPitches.has(number))
+          .map(({ number }) => (
+            <g data-supporting-pitch={number} class="hidden" aria-hidden="true">
+              <use href={`${routeArtwork}#route-${number}`} />
+              <use href={`${routeArtwork}#route-${number}`} class="route-hit" />
+            </g>
+          ))
+      }
+      {
+        routePaths.map(
           ({
             number,
             name,
@@ -74,8 +106,11 @@ const { image, routes: routeArtwork, transform } = artwork
             gradeIndex,
             gradeEndIndex,
             extendsRoute,
+            continuesFrom,
+            earlier,
           }) => (
             <a
+              id={`${areaId}-map-route-${number}`}
               href={`#${areaId}-route-${number}`}
               aria-label={`${number}. ${name}`}
               data-map-route={number}
@@ -88,19 +123,50 @@ const { image, routes: routeArtwork, transform } = artwork
               }
               data-route-bolts={bolts}
               data-extends-route={extendsRoute}
+              data-continues-from={continuesFrom}
+              data-pitch-chain={
+                earlier[0] ?? (pitchChains.has(number) ? number : undefined)
+              }
             >
               <use
                 href={`${routeArtwork}#route-${number}`}
                 aria-hidden="true"
               />
-              <use
-                href={`${routeArtwork}#route-${number}`}
-                class="route-hit"
-                aria-hidden="true"
-              />
+              {earlier.map((pitch) => (
+                <use
+                  href={`${routeArtwork}#route-${pitch}`}
+                  class="earlier-pitch-highlight"
+                  aria-hidden="true"
+                />
+              ))}
             </a>
           ),
         )
+      }
+      {
+        routeHitOrder.map(({ number, gradeIndex, gradeEndIndex }) => (
+          <use
+            href={`${routeArtwork}#route-${number}`}
+            data-route-hit={number}
+            data-grade-index={gradeIndex}
+            data-grade-end-index={gradeEndIndex}
+            class="route-hit"
+            aria-hidden="true"
+          />
+        ))
+      }
+      {
+        [...pitchChains].map(([firstPitch, chain]) => (
+          <g
+            data-pitch-chain-highlight={firstPitch}
+            class="hidden pointer-events-none"
+            aria-hidden="true"
+          >
+            {chain.map((pitch) => (
+              <use href={`${routeArtwork}#route-${pitch}`} />
+            ))}
+          </g>
+        ))
       }
       {
         routes.map(({ number, gradeIndex, gradeEndIndex }) => (
@@ -161,7 +227,6 @@ const { image, routes: routeArtwork, transform } = artwork
     )
     if (!preview || !previewParts || !previewPart) continue
 
-    const dialog = map.closest('dialog')
     const viewport = map.closest('[data-map-viewport]')
     const routeLinks = new Map(
       Array.from(
@@ -175,6 +240,12 @@ const { image, routes: routeArtwork, transform } = artwork
         (marker) => [marker.dataset.mapMarker, marker],
       ),
     )
+    const chainHighlights = new Map(
+      Array.from(
+        map.querySelectorAll<SVGGElement>('[data-pitch-chain-highlight]'),
+        (chain) => [chain.dataset.pitchChainHighlight, chain],
+      ),
+    )
     let activeRoute: SVGAElement | undefined
     let tappedRoute: SVGAElement | undefined
     let pointerType = ''
@@ -182,11 +253,15 @@ const { image, routes: routeArtwork, transform } = artwork
     const routeAt = (target: EventTarget | null) => {
       if (!(target instanceof Element)) return
       const feature = target.closest<SVGElement>(
-        '[data-map-route], [data-map-marker]',
+        '[data-map-route], [data-route-hit], [data-map-marker], [data-supporting-pitch]',
       )
       if (feature && map.contains(feature)) {
         return routeLinks.get(
-          feature.dataset.mapRoute ?? feature.dataset.mapMarker,
+          feature.dataset.mapRoute ??
+            feature.dataset.routeHit ??
+            feature.dataset.mapMarker ??
+            feature.dataset.supportedRoute ??
+            feature.dataset.supportingPitch,
         )
       }
     }
@@ -198,6 +273,9 @@ const { image, routes: routeArtwork, transform } = artwork
         markers
           .get(activeRoute.dataset.mapRoute)
           ?.removeAttribute('data-highlighted')
+        chainHighlights
+          .get(activeRoute.dataset.pitchChain)
+          ?.classList.add('hidden')
       }
       activeRoute = undefined
       tappedRoute = undefined
@@ -228,12 +306,24 @@ const { image, routes: routeArtwork, transform } = artwork
         markers
           .get(route.dataset.mapRoute)
           ?.setAttribute('data-highlighted', '')
+        chainHighlights
+          .get(route.dataset.pitchChain)
+          ?.classList.remove('hidden')
         const baseRoute = routeLinks.get(route.dataset.extendsRoute) ?? route
         const extensions = [...routeLinks.values()].filter(
           (link) => link.dataset.extendsRoute === baseRoute.dataset.mapRoute,
         )
+        const isAlternative =
+          route !== baseRoute &&
+          extensions.length > 1 &&
+          !route.dataset.pitchChain
+        const previewRoutes = isAlternative
+          ? [route]
+          : [baseRoute, ...extensions]
         previewParts.replaceChildren(
-          ...[baseRoute, ...extensions].map(renderPreviewPart),
+          ...previewRoutes
+            .filter((link) => !link.classList.contains('hidden'))
+            .map(renderPreviewPart),
         )
         preview.hidden = false
       }
@@ -307,7 +397,6 @@ const { image, routes: routeArtwork, transform } = artwork
       const row = document.getElementById(hash.slice(1))
       if (!row || row.classList.contains('hidden')) return
       hidePreview()
-      dialog?.close()
       window.location.hash = hash
       row.focus({ preventScroll: true })
       row.scrollIntoView({ block: 'center', inline: 'nearest' })
@@ -321,7 +410,6 @@ const { image, routes: routeArtwork, transform } = artwork
     })
     map.closest('[data-grade-filter]')?.addEventListener('input', hidePreview)
     map.addEventListener('map-view-change', hidePreview)
-    dialog?.addEventListener('close', hidePreview)
   }
 </script>
 
@@ -338,8 +426,27 @@ const { image, routes: routeArtwork, transform } = artwork
     cursor: pointer;
   }
 
-  [data-highlighted] {
+  [data-highlighted]:not([data-pitch-chain]),
+  [data-pitch-chain-highlight] {
     --route-color: #111;
     --route-width: 5;
+  }
+
+  [data-map-route]:target {
+    --route-color: #111;
+    --route-width: 10;
+  }
+
+  .earlier-pitch-highlight {
+    display: none;
+    pointer-events: none;
+  }
+
+  [data-map-route]:target > .earlier-pitch-highlight {
+    display: inline;
+  }
+
+  [data-map-route]:target > use:not(.route-hit) {
+    filter: drop-shadow(0 0 2px white);
   }
 </style>

@@ -108,6 +108,15 @@ const bounds = [
       const routes = root.querySelectorAll<HTMLElement | SVGElement>(
         '[data-grade-index]',
       )
+      const supportingPitches = root.querySelectorAll<SVGGElement>(
+        '[data-supporting-pitch]',
+      )
+      const mapRoutes = new Map(
+        Array.from(
+          root.querySelectorAll<SVGAElement>('[data-map-route]'),
+          (route) => [route.dataset.mapRoute, route],
+        ),
+      )
 
       const update = () => {
         const minimum = minThumb.valueAsNumber
@@ -138,6 +147,31 @@ const bounds = [
               : upperGrade < minimum || grade > maximum
           route.classList.toggle('hidden', outsideRange)
         })
+
+        // Keep the shared lower segments and link them to the first matching pitch.
+        const supportedRoutes = new Map<string, string>()
+        for (const [number, route] of mapRoutes) {
+          if (!number || route.classList.contains('hidden')) continue
+          let previousPitch = route.dataset.continuesFrom
+          while (previousPitch && !supportedRoutes.has(previousPitch)) {
+            supportedRoutes.set(previousPitch, number)
+            previousPitch = mapRoutes.get(previousPitch)?.dataset.continuesFrom
+          }
+        }
+
+        for (const pitch of supportingPitches) {
+          const number = pitch.dataset.supportingPitch ?? ''
+          const supportedRoute = supportedRoutes.get(number)
+          const needsContext =
+            supportedRoute !== undefined &&
+            mapRoutes.get(number)?.classList.contains('hidden')
+          pitch.classList.toggle('hidden', !needsContext)
+          if (needsContext) {
+            pitch.dataset.supportedRoute = supportedRoute
+          } else {
+            delete pitch.dataset.supportedRoute
+          }
+        }
       }
 
       controls.addEventListener('input', ({ target }) => {

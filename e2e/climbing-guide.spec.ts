@@ -31,12 +31,10 @@ test.describe('Teteven climbing guide map', () => {
     )
     await expect(artworkCredit).toHaveAttribute('target', '_blank')
     await map.locator('[data-guide-link="blue-wheel"] rect').click()
-    await expect(page).toHaveURL(
-      /\/en\/climbing-areas\/#area-panel-blue-wheel$/,
-    )
+    await expect(page).toHaveURL('/en/climbing-areas/blue-wheel/')
     await expect(
-      page.getByRole('button', { name: 'Blue Wheel' }),
-    ).toHaveAttribute('aria-pressed', 'true')
+      page.getByRole('heading', { name: 'Blue Wheel', level: 1 }),
+    ).toBeVisible()
     await expect(
       page.getByRole('table', { name: 'Climbing routes at Blue Wheel' }),
     ).toBeVisible()
@@ -141,6 +139,12 @@ test.describe('Teteven climbing guide map', () => {
     await page.getByRole('link', { name: 'Switch to Bulgarian' }).click()
 
     await expect(page).toHaveURL(/\/bg\/climbing-guide\/$/)
+    await expect(
+      page.getByText(
+        'Тук събрахме катерачните обекти, които сме разработвали. С вашата подкрепа CliffRise ще продължава да екипира нови маршрути и да развива още места за катерене в България.',
+        { exact: true },
+      ),
+    ).toBeVisible()
     const map = page.locator('[data-guide-map]')
     await expect(page.locator('#teteven-map-zoom img')).toHaveAttribute(
       'src',
@@ -162,12 +166,10 @@ test.describe('Teteven climbing guide map', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expect(label).toHaveCSS('animation-name', /label-pulse/)
     await map.locator('[data-guide-link="the-waterfall"] rect').click()
-    await expect(page).toHaveURL(
-      /\/bg\/climbing-areas\/#area-panel-the-waterfall$/,
-    )
+    await expect(page).toHaveURL('/bg/climbing-areas/the-waterfall/')
     await expect(
-      page.getByRole('button', { name: 'Водопада' }),
-    ).toHaveAttribute('aria-pressed', 'true')
+      page.getByRole('heading', { name: 'Водопада', level: 1 }),
+    ).toBeVisible()
   })
 
   test('provides Google Maps links for landmarks and usable links on mobile', async ({
@@ -205,12 +207,17 @@ test.describe('Teteven climbing guide map', () => {
       await expect(link).toHaveAttribute('href', destination)
     }
 
-    const sectors = page.getByRole('navigation', {
-      name: 'Climbing sectors',
-      exact: true,
-    })
-    await sectors.getByRole('link', { name: 'The Roofs' }).click()
-    await expect(page).toHaveURL(/\/en\/climbing-areas\/#area-panel-the-roofs$/)
+    await expect(
+      page.getByRole('navigation', { name: 'Climbing sectors' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('navigation', { name: 'Landmarks and parking' }),
+    ).toHaveCount(0)
+    await page
+      .getByRole('link', { name: 'Climbing Areas', exact: true })
+      .click()
+    await page.getByRole('link', { name: 'The Roofs', exact: true }).click()
+    await expect(page).toHaveURL('/en/climbing-areas/the-roofs/')
     await expect(
       page.getByRole('table', { name: 'Climbing routes at The Roofs' }),
     ).toBeVisible()
