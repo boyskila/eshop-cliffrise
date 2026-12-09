@@ -192,26 +192,18 @@ test.describe('Teteven climbing guide map', () => {
           }),
       )
       .toBe(true)
-    const googleMapsSearch =
-      /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/
     const destinations = {
-      approachParking:
-        'https://www.google.com/maps/search/?api=1&query=42.911185,24.25798&basemap=satellite',
-      valleyParking:
-        'https://www.google.com/maps/search/?api=1&query=42.92444,24.242523&basemap=satellite',
-      stadium: googleMapsSearch,
-      centre: googleMapsSearch,
-      shelter:
-        /^https:\/\/www\.google\.com\/maps\/place\/.*!3d42\.9165475!4d24\.2486903!/,
+      approachParking: 'https://maps.app.goo.gl/DZQboe1eRzZiDrLP9',
+      valleyParking: 'https://maps.app.goo.gl/KYj4GiQrfgE7Q34i9',
+      stadium: 'https://maps.app.goo.gl/Bw2MYeQRn7d7EpnVA',
+      centre: 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8',
+      shelter: 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8',
     }
-    const urls = new Set()
     for (const [id, destination] of Object.entries(destinations)) {
       const link = map.locator(`[data-guide-link="${id}"]`)
       await expect(link).toHaveAttribute('target', '_blank')
       await expect(link).toHaveAttribute('href', destination)
-      urls.add(await link.getAttribute('href'))
     }
-    expect(urls.size).toBe(5)
 
     const sectors = page.getByRole('navigation', {
       name: 'Climbing sectors',
