@@ -1,0 +1,22 @@
+---
+import type { Translations } from '@types'
+import ClimbingMapZoom from './ClimbingMapZoom.astro'
+
+interface Props {
+  id: string
+  label: string
+  text: Translations['climbingAreasPage']
+}
+
+const { id, label, text } = Astro.props
+---
+
+<dialog
+  {id}
+  aria-label={label}
+  class="fixed inset-0 m-auto max-h-[96dvh] w-full max-w-[96vw] overflow-auto bg-white p-2 backdrop:bg-black/80 open:flex open:flex-col sm:p-3"
+>
+  <ClimbingMapZoom id={`${id}-zoom`} {text} closeLabel={text.closeMap}>
+    <slot />
+  </ClimbingMapZoom>
+</dialog>

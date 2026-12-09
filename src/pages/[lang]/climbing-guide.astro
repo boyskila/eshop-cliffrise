@@ -1,0 +1,284 @@
+---
+import { Image } from 'astro:assets'
+import { getRelativeLocaleUrl } from 'astro:i18n'
+import englishMap from '@assets/images/climbing-guide/teteven-map-en.webp'
+import bulgarianMap from '@assets/images/climbing-guide/teteven-map-bg.webp'
+import ClimbingMapZoom from '@components/climbing/ClimbingMapZoom.astro'
+import MainLayout from '@layouts/MainLayout.astro'
+import { SUPPORTED_LANGS } from '@constants'
+import { getLang, getTranslations } from '@utils/i18'
+
+export const prerender = true
+export const getStaticPaths = () =>
+  SUPPORTED_LANGS.map((lang) => ({ params: { lang } }))
+
+const lang = getLang(Astro.params)
+const {
+  climbingGuidePage: text,
+  climbingAreasPage,
+  seo,
+} = getTranslations(Astro.params)
+const areaUrl = getRelativeLocaleUrl(lang, 'climbing-areas')
+const mapArtwork = lang === 'bg' ? bulgarianMap : englishMap
+const labelArtwork =
+  lang === 'bg'
+    ? '/assets/climbing-guide/teteven-map-names-bg.svg'
+    : '/assets/climbing-guide/teteven-map-names-en.svg'
+const mapSize = { width: mapArtwork.width, height: mapArtwork.height }
+// Both SVG canvases are scaled and offset relative to the map's label coordinates.
+const labelArtworkBounds = {
+  x: 168.35,
+  y: 223.87,
+  width: 1616.78,
+  height: 912.41,
+}
+
+const sectorCrops = [
+  ['zaslona', [993, 233, 116, 88]],
+  ['blue-wheel', [1137, 275, 123, 98]],
+  ['the-roofs', [1537, 369, 136, 64]],
+  ['the-waterfall', [1527, 316, 180, 49]],
+  ['kartelejka', [1602, 269, 162, 46]],
+  ['shkolata', [1663, 217, 127, 52]],
+] as const
+
+const sectors = sectorCrops.map(([id, crop]) => ({
+  id,
+  crop,
+  name:
+    id === 'zaslona'
+      ? text.shelterSector
+      : id === 'shkolata'
+        ? text.schoolSector
+        : (climbingAreasPage.areas.find((area) => area.id === id)?.name ?? id),
+  href: `${areaUrl}#area-panel-${id}`,
+  external: false,
+}))
+
+const landmarkCrops = [
+  [
+    'approachParking',
+    [439, 344, 122, 53],
+    'https://maps.app.goo.gl/DZQboe1eRzZiDrLP9',
+  ],
+  [
+    'valleyParking',
+    [1536, 752, 115, 56],
+    'https://maps.app.goo.gl/KYj4GiQrfgE7Q34i9',
+  ],
+  ['stadium', [601, 518, 157, 61], 'https://maps.app.goo.gl/Bw2MYeQRn7d7EpnVA'],
+  ['centre', [162, 756, 119, 65], 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8'],
+  ['shelter', [860, 419, 184, 79], 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8'],
+] as const
+
+const landmarks = landmarkCrops.map(([id, crop, href]) => ({
+  id,
+  crop,
+  name: text[id],
+  href,
+  external: true,
+}))
+const links = [...sectors, ...landmarks]
+const linkGroups = [
+  { title: text.sectors, items: sectors },
+  { title: text.landmarks, items: landmarks },
+]
+---
+
+<MainLayout
+  title={text.title}
+  seoTitle={seo.climbingGuide.title.replace('{area}', text.place)}
+  description={seo.climbingGuide.description.replace('{area}', text.place)}
+  showHero={false}
+>
+  <section class="mx-auto max-w-[1296px] px-5 py-10 md:px-10 lg:px-0 lg:py-14">
+    <h1
+      class="nafta-brush text-4xl uppercase leading-tight md:text-5xl lg:text-6xl"
+    >
+      {text.title}
+    </h1>
+    <p class="mt-3 max-w-2xl text-sm md:text-base">{text.intro}</p>
+
+    <div class="mt-6">
+      <ClimbingMapZoom id="teteven-map-zoom" text={climbingAreasPage} inline>
+        <figure>
+          <div class="relative">
+            <Image
+              src={mapArtwork}
+              widths={[480, 960, 1440, mapArtwork.width]}
+              sizes="(max-width: 767px) calc(100vw - 40px), (max-width: 1023px) calc(100vw - 80px), (max-width: 1296px) 100vw, 1296px"
+              format="webp"
+              priority
+              alt={text.mapAlt}
+              draggable="false"
+              class="block h-auto w-full"
+            />
+            <svg
+              viewBox={`0 0 ${mapSize.width} ${mapSize.height}`}
+              role="group"
+              aria-label={text.mapLinks}
+              class="absolute inset-0 size-full"
+              data-guide-map
+            >
+              <defs>
+                <image
+                  id="guide-label-artwork"
+                  href={labelArtwork}
+                  x={labelArtworkBounds.x}
+                  y={labelArtworkBounds.y}
+                  width={labelArtworkBounds.width}
+                  height={labelArtworkBounds.height}
+                  preserveAspectRatio="none"
+                />
+              </defs>
+              {
+                links.map(({ id, name, href, external, crop }, index) => {
+                  const [x, y, width, height] = crop
+                  return (
+                    <a
+                      {href}
+                      aria-label={
+                        external ? `${name} (${text.opensGoogleMaps})` : name
+                      }
+                      target={external ? '_blank' : undefined}
+                      rel={external ? 'noopener noreferrer' : undefined}
+                      class="guide-label"
+                      data-guide-link={id}
+                    >
+                      <rect
+                        {x}
+                        {y}
+                        {width}
+                        {height}
+                        rx="8"
+                        class="guide-hit"
+                        aria-hidden="true"
+                      />
+                      <g
+                        class="guide-label-art"
+                        style={`--label-origin:${x + width / 2}px ${y + height / 2}px;--pulse-delay:${index * 0.26}s`}
+                        aria-hidden="true"
+                      >
+                        <svg
+                          {x}
+                          {y}
+                          {width}
+                          {height}
+                          viewBox={crop.join(' ')}
+                          overflow="hidden"
+                        >
+                          <use href="#guide-label-artwork" />
+                        </svg>
+                      </g>
+                    </a>
+                  )
+                })
+              }
+              <a
+                href="https://www.instagram.com/vihra_ivanova/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={text.credit}
+                class="guide-credit-link"
+              >
+                <svg
+                  x="1139"
+                  y="1092"
+                  width="278"
+                  height="49"
+                  viewBox="1139 1092 278 49"
+                  overflow="hidden"
+                  aria-hidden="true"
+                >
+                  <use href="#guide-label-artwork"></use>
+                </svg>
+              </a>
+            </svg>
+          </div>
+        </figure>
+      </ClimbingMapZoom>
+    </div>
+
+    <div class="mt-6 grid gap-5 md:grid-cols-2">
+      {
+        linkGroups.map(({ title, items }) => (
+          <nav
+            aria-label={title}
+            class="min-w-0 border-t border-neutral-300 pt-3"
+          >
+            <h2 class="text-sm font-semibold">{title}</h2>
+            <ul class="mt-1 flex flex-wrap gap-x-4">
+              {items.map(({ name, href, external }) => (
+                <li>
+                  <a
+                    {href}
+                    target={external ? '_blank' : undefined}
+                    rel={external ? 'noopener noreferrer' : undefined}
+                    aria-label={
+                      external ? `${name} (${text.opensGoogleMaps})` : undefined
+                    }
+                    class="inline-flex min-h-11 items-center text-sm underline underline-offset-3"
+                  >
+                    {name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))
+      }
+    </div>
+  </section>
+</MainLayout>
+
+<style>
+  .guide-label {
+    cursor: pointer;
+  }
+
+  .guide-credit-link {
+    cursor: pointer;
+  }
+
+  .guide-credit-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  .guide-hit {
+    fill: transparent;
+    pointer-events: all;
+  }
+
+  .guide-label-art {
+    pointer-events: none;
+    transform-box: view-box;
+    transform-origin: var(--label-origin);
+  }
+
+  .guide-label:is(:hover, :focus-visible) .guide-hit {
+    stroke: black;
+    stroke-width: 4px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .guide-label-art {
+      animation: label-pulse 3.2s ease-in-out var(--pulse-delay) infinite;
+    }
+
+    .guide-label:is(:hover, :focus-visible) .guide-label-art {
+      animation: none;
+    }
+  }
+
+  @keyframes label-pulse {
+    0%,
+    74%,
+    100% {
+      transform: scale(1);
+    }
+    38% {
+      transform: scale(1.12);
+    }
+  }
+</style>

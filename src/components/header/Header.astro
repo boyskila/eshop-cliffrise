@@ -11,6 +11,7 @@ const { header } = getTranslations(Astro.params)
 const { products, ourCause, tetevenClimb, aboutUs, contact } = header
 const menuItems = [
   { href: getRelativeLocaleUrl(lang, 'products'), title: products },
+  // { href: getRelativeLocaleUrl(lang, 'climbing-guide'), title: header.climbingGuide },
   { href: getLocaleAnchorUrl(lang, 'our-cause'), title: ourCause },
   { href: getLocaleAnchorUrl(lang, 'about-us'), title: aboutUs },
   { href: getLocaleAnchorUrl(lang, 'events-section'), title: tetevenClimb },
@@ -23,7 +24,7 @@ const menuItems = [
 >
   <nav role="navigation" aria-label="Main navigation">
     <div class="flex items-center justify-between">
-      <a class="flex items-center" href={getRelativeLocaleUrl(lang)}>
+      <a class="flex shrink-0 items-center" href={getRelativeLocaleUrl(lang)}>
         <img
           class="size-8 lg:size-12"
           alt="CliffRise Logo"
@@ -31,13 +32,15 @@ const menuItems = [
           loading="eager"
         />
       </a>
-      <div class="hidden lg:flex tablet-landscape:flex gap-8 xl:gap-[46px]">
+      <div
+        class="hidden flex-wrap justify-center gap-x-3 gap-y-1 px-2 lg:flex lg:gap-x-5 xl:gap-x-8 2xl:gap-x-[46px] tablet-landscape:flex"
+      >
         {
           menuItems.map(({ href, title }) => {
             return (
               <a
                 href={href}
-                class="font-normal text-white text-[22px] whitespace-nowrap"
+                class="whitespace-nowrap text-base font-normal text-white xl:text-xl 2xl:text-[22px]"
               >
                 {title}
               </a>
@@ -45,7 +48,7 @@ const menuItems = [
           })
         }
       </div>
-      <div class="flex items-center gap-3 lg:gap-4">
+      <div class="flex shrink-0 items-center gap-3 lg:gap-4">
         <a
           href="https://www.facebook.com/profile.php?id=61574708947472"
           target="_blank"

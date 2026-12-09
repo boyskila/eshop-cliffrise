@@ -25,6 +25,7 @@
     "title": "CliffRise",
     "subtitle": "Funding Routes",
     "products": "Products",
+    "climbingGuide": "Climbing Guide",
     "ourCause": "Our Mission",
     "tetevenClimb": "Teteven Climb",
     "aboutUs": "About Us",
@@ -54,6 +55,10 @@
       "title": "Climbing Guide to {area} - Rock Climbing in Bulgaria",
       "description": "Explore rock climbing in {area}, Bulgaria with route information, local context and practical tips from the CliffRise climbing community."
     },
+    "climbingAreas": {
+      "title": "Climbing Areas in Bulgaria",
+      "description": "Explore climbing areas in Bulgaria with maps, access information, and route lists."
+    },
     "festival": {
       "title": "Teteven Climb Festival - Rock Climbing in Bulgaria",
       "description": "Teteven Climb is a Bulgarian climbing festival with rock climbing, yoga and community events in the Teteven climbing area."
@@ -71,6 +76,71 @@
     "gdpr": {
       "title": "GDPR Information for CliffRise Climbing Products"
     }
+  },
+  "climbingGuidePage": {
+    "title": "Teteven Climbing Guide",
+    "place": "Teteven",
+    "intro": "Select a sector for its climbing routes, or a landmark to open it in Google Maps.",
+    "mapAlt": "Illustrated map of Teteven, the Beli Vit River and the surrounding climbing cliffs",
+    "mapLinks": "Map links",
+    "sectors": "Climbing sectors",
+    "landmarks": "Landmarks and parking",
+    "shelterSector": "The Shelter (Zaslon)",
+    "schoolSector": "Shkolata (The School)",
+    "approachParking": "Parking for The Shelter and Blue Wheel",
+    "valleyParking": "Parking for The Roofs, The Waterfall, Kartelejka and Shkolata",
+    "stadium": "The stadium",
+    "centre": "City center",
+    "shelter": "Dangerous Tooth Shelter",
+    "credit": "Illustrations by Vihra Ivanova",
+    "opensGoogleMaps": "opens in Google Maps"
+  },
+  "climbingAreasPage": {
+    "title": "Climbing Areas",
+    "intro": "Explore the climbing areas we have developed. With your support, CliffRise can keep equipping new routes and developing more places to climb in Bulgaria.",
+    "areaSelectorLabel": "Choose a climbing area",
+    "areas": [
+      { "id": "zaslona", "name": "Zaslon" },
+      { "id": "blue-wheel", "name": "Blue Wheel" },
+      { "id": "the-roofs", "name": "The Roofs" },
+      { "id": "the-waterfall", "name": "The Waterfall" },
+      { "id": "kartelejka", "name": "Kartelejka" },
+      { "id": "shkolata", "name": "The School" }
+    ],
+    "mapAlt": "Map of the climbing routes at Zaslon",
+    "areaMapAlt": "Map of the climbing routes at {area}",
+    "areaRoutesCaption": "Climbing routes at {area}",
+    "areaMapDialogLabel": "Enlarged map of {area}",
+    "blueWheel": {
+      "mapAlt": "Map of the climbing routes at Blue Wheel",
+      "routesCaption": "Climbing routes at Blue Wheel",
+      "mapDialogLabel": "Enlarged map of Blue Wheel"
+    },
+    "zoomMap": "Enlarge map",
+    "mapZoomControls": "Map zoom controls",
+    "mapZoomIn": "Zoom in",
+    "mapZoomOut": "Zoom out",
+    "mapZoomFit": "Fit map",
+    "mapViewport": "Climbing map viewer",
+    "mapZoomHelp": "Scroll or pinch to zoom. Double-tap to zoom in at that point. Drag or use the arrow keys to pan.",
+    "coordinates": "42.905829, 24.258313",
+    "parking": "40-minute walk from the parking area",
+    "orientation": "Southwest · sun until noon",
+    "children": "Not suitable for children",
+    "routesCaption": "Climbing routes at Zaslon",
+    "routeTableHint": "Click or tap again to view in the table.",
+    "gradeFilter": "Filter by grade",
+    "minimumGrade": "Minimum grade",
+    "maximumGrade": "Maximum grade",
+    "number": "No.",
+    "name": "Name",
+    "grade": "Grade",
+    "length": "Length",
+    "bolts": "Bolts",
+    "meters": "m",
+    "comingSoon": "More details about this area are coming soon.",
+    "mapDialogLabel": "Enlarged map of Zaslon",
+    "closeMap": "Close map"
   },
   "causeP1": "By choosing CliffRise chalk or any of our other products, you directly support the development of climbing areas in Bulgaria. Every purchase helps create new routes, maintain existing ones, and improve the places we all love to climb at.",
   "causeP2": "CliffRise is a way to give back to the rocks and the climbing community. Your support helps us keep moving forward, bring new ideas to life, and continue developing climbing in Bulgaria.",

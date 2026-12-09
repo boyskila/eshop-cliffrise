@@ -1,0 +1,247 @@
+---
+/*
+ * Adapted from the Astro Components Kit Dual Range Slider
+ * https://astrocomponents.dev/docs/dual-range-slider/
+ *
+ * MIT License
+ * Copyright (c) 2026 konstantinwdk
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+interface Props {
+  grades: readonly string[]
+  label: string
+  minimumLabel: string
+  maximumLabel: string
+}
+
+const { grades, label, minimumLabel, maximumLabel } = Astro.props
+const lastGrade = grades.length - 1
+const bounds = [
+  { key: 'min', label: minimumLabel, initial: 0 },
+  { key: 'max', label: maximumLabel, initial: lastGrade },
+] as const
+---
+
+{
+  grades.length > 1 && (
+    <fieldset data-grade-controls hidden class="my-4 w-full max-w-sm">
+      <legend class="text-sm font-semibold md:text-base">{label}</legend>
+      <div class="grade-slider">
+        <div class="grade-slider__track" aria-hidden="true">
+          <div class="grade-slider__fill" />
+        </div>
+        {bounds.map((bound) => (
+          <input
+            type="range"
+            class="grade-slider__input"
+            min="0"
+            max={lastGrade}
+            step="1"
+            value={bound.initial}
+            aria-label={bound.label}
+            aria-valuetext={grades[bound.initial]}
+            data-grade-thumb={bound.key}
+          />
+        ))}
+      </div>
+      <div class="flex gap-4">
+        {bounds.map((bound) => (
+          <label class="flex flex-1 flex-col gap-1 text-sm">
+            {bound.label}
+            <select
+              data-grade-select={bound.key}
+              class="min-h-10 rounded-none border border-neutral-300 bg-white px-2"
+            >
+              {grades.map((grade, index) => (
+                <option value={index} selected={index === bound.initial}>
+                  {grade}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+<script>
+  document
+    .querySelectorAll<HTMLElement>('[data-grade-filter]')
+    .forEach((root) => {
+      const controls = root.querySelector<HTMLFieldSetElement>(
+        '[data-grade-controls]',
+      )
+      const minThumb = root.querySelector<HTMLInputElement>(
+        '[data-grade-thumb="min"]',
+      )
+      const maxThumb = root.querySelector<HTMLInputElement>(
+        '[data-grade-thumb="max"]',
+      )
+      const minSelect = root.querySelector<HTMLSelectElement>(
+        '[data-grade-select="min"]',
+      )
+      const maxSelect = root.querySelector<HTMLSelectElement>(
+        '[data-grade-select="max"]',
+      )
+      if (!controls || !minThumb || !maxThumb || !minSelect || !maxSelect)
+        return
+
+      const lastGrade = Number(maxThumb.max)
+      const routes = root.querySelectorAll<HTMLElement | SVGElement>(
+        '[data-grade-index]',
+      )
+
+      const update = () => {
+        const minimum = minThumb.valueAsNumber
+        const maximum = maxThumb.valueAsNumber
+        controls.style.setProperty(
+          '--grade-from',
+          `${(minimum / lastGrade) * 100}%`,
+        )
+        controls.style.setProperty(
+          '--grade-to',
+          `${(maximum / lastGrade) * 100}%`,
+        )
+        // At the right endpoint, keep the thumb that can move left on top.
+        minThumb.style.zIndex = minimum === lastGrade ? '1' : ''
+
+        minSelect.selectedIndex = minimum
+        maxSelect.selectedIndex = maximum
+        minThumb.setAttribute('aria-valuetext', minSelect.options[minimum].text)
+        maxThumb.setAttribute('aria-valuetext', maxSelect.options[maximum].text)
+
+        routes.forEach((route) => {
+          const grade = Number(route.dataset.gradeIndex)
+          const upperGrade = Number(route.dataset.gradeEndIndex ?? grade)
+          // Ungraded routes belong to the full list and have no place on the slider.
+          const outsideRange =
+            grade === -1
+              ? minimum !== 0 || maximum !== lastGrade
+              : upperGrade < minimum || grade > maximum
+          route.classList.toggle('hidden', outsideRange)
+        })
+      }
+
+      controls.addEventListener('input', ({ target }) => {
+        if (target === minThumb || target === minSelect) {
+          minThumb.valueAsNumber = Math.min(
+            target === minSelect
+              ? minSelect.selectedIndex
+              : minThumb.valueAsNumber,
+            maxThumb.valueAsNumber,
+          )
+        } else if (target === maxThumb || target === maxSelect) {
+          maxThumb.valueAsNumber = Math.max(
+            target === maxSelect
+              ? maxSelect.selectedIndex
+              : maxThumb.valueAsNumber,
+            minThumb.valueAsNumber,
+          )
+        }
+        update()
+      })
+
+      update()
+      controls.hidden = false
+    })
+</script>
+
+<style>
+  .grade-slider {
+    --thumb-size: 24px;
+    --track-size: 4px;
+    position: relative;
+    height: 44px;
+  }
+
+  .grade-slider__track {
+    position: absolute;
+    inset-inline: calc(var(--thumb-size) / 2);
+    top: 50%;
+    height: var(--track-size);
+    translate: 0 -50%;
+    background: var(--color-neutral-300);
+  }
+
+  .grade-slider__fill {
+    position: absolute;
+    inset: 0 calc(100% - var(--grade-to, 100%)) 0 var(--grade-from, 0%);
+    background: black;
+  }
+
+  .grade-slider__input {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .grade-slider__input::-webkit-slider-runnable-track {
+    height: var(--track-size);
+    background: transparent;
+  }
+
+  .grade-slider__input::-moz-range-track {
+    background: transparent;
+  }
+
+  .grade-slider__input::-webkit-slider-thumb {
+    appearance: none;
+    box-sizing: border-box;
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    margin-top: calc((var(--track-size) - var(--thumb-size)) / 2);
+    border: 2px solid black;
+    border-radius: 50%;
+    background: white;
+    cursor: grab;
+    pointer-events: auto;
+  }
+
+  .grade-slider__input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    border: 2px solid black;
+    border-radius: 50%;
+    background: white;
+    cursor: grab;
+    pointer-events: auto;
+  }
+
+  .grade-slider__input:focus-visible {
+    z-index: 2;
+    outline: none;
+  }
+
+  .grade-slider__input:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid black;
+    outline-offset: 2px;
+  }
+
+  .grade-slider__input:focus-visible::-moz-range-thumb {
+    outline: 2px solid black;
+    outline-offset: 2px;
+  }
+</style>

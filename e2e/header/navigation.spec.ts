@@ -12,6 +12,7 @@ const NAV_LABELS = [
   'About Us',
   'Teteven Climb',
   'Products',
+  // 'Climbing Guide',
   'Contact us',
 ] as const
 
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { name: 'About Us', href: '/en/#about-us' },
   { name: 'Teteven Climb', href: '/en/#events-section' },
   { name: 'Products', href: '/en/products/' },
+  // { name: 'Climbing Guide', href: '/en/climbing-guide/' },
   { name: 'Contact us', href: '/en/#contact-us' },
 ] as const
 

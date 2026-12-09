@@ -1,0 +1,345 @@
+---
+import type { ImageMetadata } from 'astro'
+import { Image } from 'astro:assets'
+import type { Translations } from '@types'
+
+interface Props {
+  text: Translations['climbingAreasPage']
+  previewId: string
+  eager?: boolean
+  fullResolution?: boolean
+  areaId: string
+  alt: string
+  artwork: {
+    image: ImageMetadata
+    routes: string
+    transform: string
+  }
+  showLength: boolean
+  routes: readonly {
+    number: number
+    name: string
+    grade: string
+    length: number | null
+    bolts: number
+    gradeIndex: number
+    gradeEndIndex?: number
+    extendsRoute?: number
+  }[]
+}
+
+const {
+  text,
+  routes,
+  previewId,
+  eager = false,
+  fullResolution = false,
+  areaId,
+  alt,
+  artwork,
+  showLength,
+} = Astro.props
+const { image, routes: routeArtwork, transform } = artwork
+---
+
+<div class="relative" data-climbing-map>
+  <Image
+    src={image}
+    widths={fullResolution ? undefined : [480, 960, 1440, image.width]}
+    sizes={fullResolution
+      ? undefined
+      : '(max-width: 767px) calc(100vw - 40px), (max-width: 1023px) calc(100vw - 80px), (max-width: 1296px) 100vw, 1296px'}
+    format="webp"
+    quality={90}
+    draggable="false"
+    loading={eager ? 'eager' : 'lazy'}
+    {alt}
+    class="block h-auto w-full"
+  />
+  <svg
+    viewBox={`0 0 ${image.width} ${image.height}`}
+    class="pointer-events-none absolute inset-0 size-full"
+    data-route-overlay
+  >
+    <!-- The route artwork was cropped to its own bounds in the SVG export. -->
+    <g {transform}>
+      {
+        routes.map(
+          ({
+            number,
+            name,
+            grade,
+            length,
+            bolts,
+            gradeIndex,
+            gradeEndIndex,
+            extendsRoute,
+          }) => (
+            <a
+              href={`#${areaId}-route-${number}`}
+              aria-label={`${number}. ${name}`}
+              data-map-route={number}
+              data-grade-index={gradeIndex}
+              data-grade-end-index={gradeEndIndex}
+              data-route-name={`${number}. ${name}`}
+              data-route-grade={grade}
+              data-route-length={
+                length === null ? '—' : `${length} ${text.meters}`
+              }
+              data-route-bolts={bolts}
+              data-extends-route={extendsRoute}
+            >
+              <use
+                href={`${routeArtwork}#route-${number}`}
+                aria-hidden="true"
+              />
+              <use
+                href={`${routeArtwork}#route-${number}`}
+                class="route-hit"
+                aria-hidden="true"
+              />
+            </a>
+          ),
+        )
+      }
+      {
+        routes.map(({ number, gradeIndex, gradeEndIndex }) => (
+          <use
+            href={`${routeArtwork}#marker-${number}`}
+            data-map-marker={number}
+            data-grade-index={gradeIndex}
+            data-grade-end-index={gradeEndIndex}
+            class="route-marker"
+            aria-hidden="true"
+          />
+        ))
+      }
+    </g>
+  </svg>
+  <div
+    id={previewId}
+    role="tooltip"
+    hidden
+    class="pointer-events-none absolute z-10 w-max max-w-[calc(100%-8px)] border border-neutral-300 bg-white px-3 py-2 text-sm shadow-md"
+  >
+    <div data-preview-parts class="divide-y divide-neutral-200"></div>
+    <p class="mt-1 text-xs text-neutral-600">{text.routeTableHint}</p>
+  </div>
+  <template data-preview-part>
+    <div class="py-1 first:pt-0 last:pb-0">
+      <p data-preview-name class="font-semibold"></p>
+      <dl class="mt-1 flex flex-wrap gap-x-3 text-xs">
+        <div class="flex gap-1">
+          <dt>{text.grade}</dt>
+          <dd data-preview-grade class="font-semibold"></dd>
+        </div>
+        {
+          showLength && (
+            <div class="flex gap-1">
+              <dt>{text.length}</dt>
+              <dd data-preview-length class="font-semibold" />
+            </div>
+          )
+        }
+        <div class="flex gap-1">
+          <dt>{text.bolts}</dt>
+          <dd data-preview-bolts class="font-semibold"></dd>
+        </div>
+      </dl>
+    </div>
+  </template>
+</div>
+
+<script>
+  for (const map of document.querySelectorAll<HTMLElement>(
+    '[data-climbing-map]',
+  )) {
+    const preview = map.querySelector<HTMLElement>('[role="tooltip"]')
+    const previewParts = preview?.querySelector('[data-preview-parts]')
+    const previewPart = map.querySelector<HTMLTemplateElement>(
+      '[data-preview-part]',
+    )
+    if (!preview || !previewParts || !previewPart) continue
+
+    const dialog = map.closest('dialog')
+    const viewport = map.closest('[data-map-viewport]')
+    const routeLinks = new Map(
+      Array.from(
+        map.querySelectorAll<SVGAElement>('[data-map-route]'),
+        (link) => [link.dataset.mapRoute, link],
+      ),
+    )
+    const markers = new Map(
+      Array.from(
+        map.querySelectorAll<SVGUseElement>('[data-map-marker]'),
+        (marker) => [marker.dataset.mapMarker, marker],
+      ),
+    )
+    let activeRoute: SVGAElement | undefined
+    let tappedRoute: SVGAElement | undefined
+    let pointerType = ''
+
+    const routeAt = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return
+      const feature = target.closest<SVGElement>(
+        '[data-map-route], [data-map-marker]',
+      )
+      if (feature && map.contains(feature)) {
+        return routeLinks.get(
+          feature.dataset.mapRoute ?? feature.dataset.mapMarker,
+        )
+      }
+    }
+
+    const hidePreview = () => {
+      if (activeRoute) {
+        activeRoute.removeAttribute('data-highlighted')
+        activeRoute.removeAttribute('aria-describedby')
+        markers
+          .get(activeRoute.dataset.mapRoute)
+          ?.removeAttribute('data-highlighted')
+      }
+      activeRoute = undefined
+      tappedRoute = undefined
+      preview.hidden = true
+    }
+
+    const renderPreviewPart = (route: SVGAElement) => {
+      const part = previewPart.content.cloneNode(true) as DocumentFragment
+      const fields = {
+        name: route.dataset.routeName,
+        grade: route.dataset.routeGrade,
+        length: route.dataset.routeLength,
+        bolts: route.dataset.routeBolts,
+      }
+      for (const [field, value] of Object.entries(fields)) {
+        const element = part.querySelector(`[data-preview-${field}]`)
+        if (element) element.textContent = value ?? ''
+      }
+      return part
+    }
+
+    const showPreview = (route: SVGAElement, x: number, y: number) => {
+      if (activeRoute !== route) {
+        hidePreview()
+        activeRoute = route
+        route.setAttribute('data-highlighted', '')
+        route.setAttribute('aria-describedby', preview.id)
+        markers
+          .get(route.dataset.mapRoute)
+          ?.setAttribute('data-highlighted', '')
+        const baseRoute = routeLinks.get(route.dataset.extendsRoute) ?? route
+        const extensions = [...routeLinks.values()].filter(
+          (link) => link.dataset.extendsRoute === baseRoute.dataset.mapRoute,
+        )
+        previewParts.replaceChildren(
+          ...[baseRoute, ...extensions].map(renderPreviewPart),
+        )
+        preview.hidden = false
+      }
+
+      const bounds = map.getBoundingClientRect()
+      const clip = viewport?.getBoundingClientRect() ?? bounds
+      const visibleLeft = Math.max(bounds.left, clip.left) - bounds.left
+      const visibleRight = Math.min(bounds.right, clip.right) - bounds.left
+      const visibleTop = Math.max(bounds.top, clip.top) - bounds.top
+      const visibleBottom = Math.min(bounds.bottom, clip.bottom) - bounds.top
+      const gap = 8
+      preview.style.maxWidth = `${visibleRight - visibleLeft - gap}px`
+      const left = Math.min(
+        x - bounds.left + gap,
+        visibleRight - preview.offsetWidth - 4,
+      )
+      const top = y - bounds.top - preview.offsetHeight - gap
+      preview.style.left = `${Math.max(visibleLeft + 4, left)}px`
+      preview.style.top = `${top >= visibleTop ? top : Math.max(visibleTop, Math.min(y - bounds.top + gap, visibleBottom - preview.offsetHeight))}px`
+    }
+
+    map.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse') return
+      const route = routeAt(event.target)
+      if (route) showPreview(route, event.clientX, event.clientY)
+      else if (!tappedRoute) hidePreview()
+    })
+
+    map.addEventListener('pointerleave', (event) => {
+      if (event.pointerType === 'mouse') hidePreview()
+    })
+
+    map.addEventListener('focusin', (event) => {
+      const route = routeAt(event.target)
+      if (!route?.matches(':focus-visible')) return
+      const anchor = markers.get(route.dataset.mapRoute) ?? route
+      const bounds = anchor.getBoundingClientRect()
+      showPreview(route, bounds.left + bounds.width / 2, bounds.top)
+    })
+
+    map.addEventListener('focusout', (event) => {
+      if (routeAt(event.target) === activeRoute && !tappedRoute) hidePreview()
+    })
+
+    document.addEventListener('pointerdown', (event) => {
+      if (routeAt(event.target)) pointerType = event.pointerType
+      else hidePreview()
+    })
+
+    map.addEventListener('click', (event) => {
+      const route = routeAt(event.target)
+      if (
+        !route ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return
+
+      event.preventDefault()
+      const touchActivation =
+        event.detail > 0 && (pointerType === 'touch' || pointerType === 'pen')
+      if (touchActivation && tappedRoute !== route) {
+        showPreview(route, event.clientX, event.clientY)
+        tappedRoute = route
+        return
+      }
+
+      const hash = route.href.baseVal
+      const row = document.getElementById(hash.slice(1))
+      if (!row || row.classList.contains('hidden')) return
+      hidePreview()
+      dialog?.close()
+      window.location.hash = hash
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'center', inline: 'nearest' })
+    })
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && activeRoute) {
+        event.preventDefault()
+        hidePreview()
+      }
+    })
+    map.closest('[data-grade-filter]')?.addEventListener('input', hidePreview)
+    map.addEventListener('map-view-change', hidePreview)
+    dialog?.addEventListener('close', hidePreview)
+  }
+</script>
+
+<style>
+  .route-hit {
+    --route-width: 18;
+    opacity: 0;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+
+  .route-marker {
+    pointer-events: visiblePainted;
+    cursor: pointer;
+  }
+
+  [data-highlighted] {
+    --route-color: #111;
+    --route-width: 5;
+  }
+</style>
