@@ -50,8 +50,8 @@ const sectors = sectorCrops.map(([id, crop]) => ({
       ? text.shelterSector
       : id === 'shkolata'
         ? text.schoolSector
-        : (climbingAreasPage.areas.find((area) => area.id === id)?.name ?? id),
-  href: `${areaUrl}#area-panel-${id}`,
+        : climbingAreasPage.areas[id].name,
+  href: getRelativeLocaleUrl(lang, `climbing-areas/${id}`),
   external: false,
 }))
 
@@ -79,10 +79,6 @@ const landmarks = landmarkCrops.map(([id, crop, href]) => ({
   external: true,
 }))
 const links = [...sectors, ...landmarks]
-const linkGroups = [
-  { title: text.sectors, items: sectors },
-  { title: text.landmarks, items: landmarks },
-]
 ---
 
 <MainLayout
@@ -97,10 +93,17 @@ const linkGroups = [
     >
       {text.title}
     </h1>
+    <p class="mt-3 max-w-2xl text-sm md:text-base">{text.projectIntro}</p>
     <p class="mt-3 max-w-2xl text-sm md:text-base">{text.intro}</p>
+    <a
+      href={areaUrl}
+      class="mt-2 inline-flex min-h-11 items-center text-sm underline underline-offset-3"
+    >
+      {climbingAreasPage.title}
+    </a>
 
     <div class="mt-6">
-      <ClimbingMapZoom id="teteven-map-zoom" text={climbingAreasPage} inline>
+      <ClimbingMapZoom id="teteven-map-zoom" text={climbingAreasPage}>
         <figure>
           <div class="relative">
             <Image
@@ -197,36 +200,6 @@ const linkGroups = [
           </div>
         </figure>
       </ClimbingMapZoom>
-    </div>
-
-    <div class="mt-6 grid gap-5 md:grid-cols-2">
-      {
-        linkGroups.map(({ title, items }) => (
-          <nav
-            aria-label={title}
-            class="min-w-0 border-t border-neutral-300 pt-3"
-          >
-            <h2 class="text-sm font-semibold">{title}</h2>
-            <ul class="mt-1 flex flex-wrap gap-x-4">
-              {items.map(({ name, href, external }) => (
-                <li>
-                  <a
-                    {href}
-                    target={external ? '_blank' : undefined}
-                    rel={external ? 'noopener noreferrer' : undefined}
-                    aria-label={
-                      external ? `${name} (${text.opensGoogleMaps})` : undefined
-                    }
-                    class="inline-flex min-h-11 items-center text-sm underline underline-offset-3"
-                  >
-                    {name}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ))
-      }
     </div>
   </section>
 </MainLayout>

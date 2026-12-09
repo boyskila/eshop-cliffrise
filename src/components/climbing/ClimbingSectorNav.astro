@@ -1,0 +1,31 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n'
+import { getLang, getTranslations } from '@utils/i18'
+
+interface Props {
+  current?: string
+}
+
+const { current } = Astro.props
+const lang = getLang(Astro.params)
+const { climbingAreasPage: text } = getTranslations(Astro.params)
+---
+
+<nav aria-label={text.areaSelectorLabel} class="mt-8">
+  <ul class="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
+    {
+      Object.entries(text.areas).map(([id, { name }]) => (
+        <li>
+          <a
+            id={current ? undefined : `area-panel-${id}`}
+            href={getRelativeLocaleUrl(lang, `climbing-areas/${id}`)}
+            aria-current={current === id ? 'page' : undefined}
+            class="flex min-h-11 items-center justify-center bg-[#f5f5f5] px-2 py-3 text-center text-sm font-semibold text-neutral-700 hover:bg-neutral-200 aria-[current=page]:bg-black aria-[current=page]:text-white"
+          >
+            {name}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>

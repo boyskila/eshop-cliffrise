@@ -144,6 +144,7 @@ export const BLUE_WHEEL_ROUTES = [
     bolts: 22,
     extendsRoute: 23,
   },
+  // These topos draw separate pitches. Each continuation names its immediate predecessor.
   { name: 'Четпром L1', grade: '6c+', length: null, bolts: 12 },
   {
     name: 'Четпром L2',
@@ -151,6 +152,7 @@ export const BLUE_WHEEL_ROUTES = [
     length: null,
     bolts: 20,
     extendsRoute: 25,
+    continuesFrom: 25,
   },
   {
     name: 'Четпром L3',
@@ -158,6 +160,7 @@ export const BLUE_WHEEL_ROUTES = [
     length: null,
     bolts: 24,
     extendsRoute: 25,
+    continuesFrom: 26,
   },
   { name: 'Натурално извисен L1', grade: '6b', length: null, bolts: 12 },
   {
@@ -166,6 +169,7 @@ export const BLUE_WHEEL_ROUTES = [
     length: null,
     bolts: 17,
     extendsRoute: 28,
+    continuesFrom: 28,
   },
   {
     name: 'Натурално извисен L3',
@@ -173,10 +177,25 @@ export const BLUE_WHEEL_ROUTES = [
     length: null,
     bolts: 21,
     extendsRoute: 28,
+    continuesFrom: 29,
   },
   { name: 'Герой L1', grade: '7a+', length: null, bolts: 11 },
-  { name: 'Герой L2', grade: '8a+', length: null, bolts: 14, extendsRoute: 31 },
-  { name: 'Герой L3', grade: '8c', length: null, bolts: 21, extendsRoute: 31 },
+  {
+    name: 'Герой L2',
+    grade: '8a+',
+    length: null,
+    bolts: 14,
+    extendsRoute: 31,
+    continuesFrom: 31,
+  },
+  {
+    name: 'Герой L3',
+    grade: '8c',
+    length: null,
+    bolts: 21,
+    extendsRoute: 31,
+    continuesFrom: 32,
+  },
   { name: 'Горе в дима', grade: '7c', length: null, bolts: 14 },
   { name: 'Чист стил', grade: '7b+', length: null, bolts: 14 },
   {
@@ -187,7 +206,7 @@ export const BLUE_WHEEL_ROUTES = [
     extendsRoute: 35,
   },
   { name: 'Вир Wasser', grade: '7b', length: null, bolts: 15 },
-  { name: 'Нов - чака име', grade: '?', length: null, bolts: 12 },
+  { name: 'Безименен', grade: '?', length: null, bolts: 12 },
   { name: 'Kuku', grade: '7a+', length: null, bolts: 13 },
   {
     name: 'Kuku ext.',
