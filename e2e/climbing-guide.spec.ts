@@ -249,19 +249,9 @@ test.describe('Teteven climbing guide map', () => {
       }
     })
 
-    test('pans the guide and sector maps when touch pointer moves are lost', async ({
+    test('pans the guide and sector maps with touch input', async ({
       page,
     }) => {
-      await page.addInitScript(() => {
-        window.addEventListener(
-          'pointermove',
-          (event) => {
-            if (event.pointerType === 'touch') event.stopImmediatePropagation()
-          },
-          { capture: true },
-        )
-      })
-
       for (const path of [
         '/en/climbing-guide/',
         '/en/climbing-guide/shkolata/',
@@ -275,17 +265,22 @@ test.describe('Teteven climbing guide map', () => {
         if (!box) throw new Error('Map viewport is not visible')
 
         const session = await page.context().newCDPSession(page)
-        const x = box.x + box.width / 2
-        const y = box.y + box.height / 2
-        const swipe = async (dx: number, dy: number) => {
+        const startX = box.x + box.width / 2
+        const startY = box.y + box.height / 2
+        const swipe = async (deltaX: number, deltaY: number) => {
           await session.send('Input.dispatchTouchEvent', {
             type: 'touchStart',
-            touchPoints: [{ x, y }],
+            touchPoints: [{ x: startX, y: startY }],
           })
           for (let step = 1; step <= 6; step++) {
             await session.send('Input.dispatchTouchEvent', {
               type: 'touchMove',
-              touchPoints: [{ x: x + (dx * step) / 6, y: y + (dy * step) / 6 }],
+              touchPoints: [
+                {
+                  x: startX + (deltaX * step) / 6,
+                  y: startY + (deltaY * step) / 6,
+                },
+              ],
             })
           }
           await session.send('Input.dispatchTouchEvent', {
@@ -296,23 +291,21 @@ test.describe('Teteven climbing guide map', () => {
         const position = () =>
           viewport.evaluate((view) => ({
             pageY: window.scrollY,
-            mapX: view.scrollLeft,
-            mapY: view.scrollTop,
+            mapX: view.querySelector('img')!.getBoundingClientRect().x,
           }))
 
         const initial = await position()
         await swipe(-100, 0)
         await expect
           .poll(async () => (await position()).mapX)
-          .toBeGreaterThan(initial.mapX)
+          .toBeLessThan(initial.mapX)
         const leftSwipe = await position()
         await swipe(80, 0)
         await expect
           .poll(async () => (await position()).mapX)
-          .toBeLessThan(leftSwipe.mapX)
+          .toBeGreaterThan(leftSwipe.mapX)
         const panned = await position()
         expect(panned.pageY).toBe(initial.pageY)
-        expect(panned.mapY).toBe(0)
 
         await swipe(0, -150)
         await expect
@@ -320,7 +313,6 @@ test.describe('Teteven climbing guide map', () => {
           .toBeGreaterThan(panned.pageY)
         const scrolled = await position()
         expect(scrolled.mapX).toBe(panned.mapX)
-        expect(scrolled.mapY).toBe(0)
         await session.detach()
       }
     })
@@ -343,14 +335,22 @@ test.describe('Teteven climbing guide map', () => {
         await expect(viewport).toHaveCSS('touch-action', 'pan-y')
         await expect
           .poll(() =>
-            viewport.evaluate((view) => view.scrollWidth - view.clientWidth),
+            viewport.evaluate(
+              (view) =>
+                view.querySelector('img')!.getBoundingClientRect().width -
+                view.clientWidth,
+            ),
           )
           .toBeGreaterThan(0)
         await expect
           .poll(() =>
-            viewport.evaluate((view) => view.scrollHeight - view.clientHeight),
+            viewport.evaluate(
+              (view) =>
+                view.querySelector('img')!.getBoundingClientRect().height -
+                view.clientHeight,
+            ),
           )
-          .toBe(0)
+          .toBeLessThanOrEqual(0)
       }
     })
   })

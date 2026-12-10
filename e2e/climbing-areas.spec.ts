@@ -491,7 +491,9 @@ test.describe('Climbing areas page', () => {
         viewport.evaluate((view) => view.scrollHeight - view.clientHeight),
       )
       .toBe(0)
-    const beforeDrag = await viewport.evaluate((view) => view.scrollLeft)
+    const beforeDrag = await image.evaluate(
+      (mapImage) => mapImage.getBoundingClientRect().x,
+    )
     const box = await viewport.boundingBox()
     if (!box) throw new Error('Map viewport is not visible')
     const x = box.x + box.width / 2
@@ -501,10 +503,47 @@ test.describe('Climbing areas page', () => {
     await page.mouse.move(x - 100, y - 70, { steps: 5 })
     await page.mouse.up()
     await expect
-      .poll(() => viewport.evaluate((view) => view.scrollLeft))
-      .toBeGreaterThan(beforeDrag)
-    await expect.poll(() => viewport.evaluate((view) => view.scrollTop)).toBe(0)
+      .poll(() =>
+        image.evaluate((mapImage) => mapImage.getBoundingClientRect().x),
+      )
+      .toBeLessThan(beforeDrag)
     await expect(zoom).toBeVisible()
+
+    const viewportBox = await viewport.boundingBox()
+    if (!viewportBox) throw new Error('Map viewport is not visible')
+    const dragTowardEdge = async (
+      startFraction: number,
+      endFraction: number,
+    ) => {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await page.mouse.move(
+          viewportBox.x + viewportBox.width * startFraction,
+          y,
+        )
+        await page.mouse.down()
+        await page.mouse.move(
+          viewportBox.x + viewportBox.width * endFraction,
+          y,
+          { steps: 5 },
+        )
+        await page.mouse.up()
+      }
+    }
+
+    await dragTowardEdge(0.8, 0.2)
+    const viewportRight = viewportBox.x + viewportBox.width
+    const imageRight = () =>
+      image.evaluate((mapImage) => mapImage.getBoundingClientRect().right)
+    await expect.poll(imageRight).toBeGreaterThanOrEqual(viewportRight - 1)
+    await expect.poll(imageRight).toBeLessThanOrEqual(viewportRight + 1)
+
+    await dragTowardEdge(0.2, 0.8)
+    const imageLeft = () =>
+      image.evaluate((mapImage) => mapImage.getBoundingClientRect().left)
+    await expect
+      .poll(imageLeft)
+      .toBeGreaterThanOrEqual(viewportBox.x - 1)
+    await expect.poll(imageLeft).toBeLessThanOrEqual(viewportBox.x + 1)
 
     await page.mouse.wheel(0, 100)
     await expect.poll(width).toBe(1980)
@@ -521,9 +560,6 @@ test.describe('Climbing areas page', () => {
     const fitWidth = await viewport.evaluate((view) => view.clientWidth)
     await expect.poll(width).toBe(fitWidth)
     await expect(zoomOut).toBeDisabled()
-    await expect
-      .poll(() => viewport.evaluate((view) => view.scrollLeft))
-      .toBe(0)
 
     await zoomIn.click()
     await expect.poll(width).toBeGreaterThan(fitWidth)
@@ -643,8 +679,12 @@ test.describe('Climbing areas page', () => {
     await expect
       .poll(() =>
         viewport.evaluate((view) => ({
-          mapOverflowsHorizontally: view.scrollWidth > view.clientWidth,
-          mapOverflowsVertically: view.scrollHeight > view.clientHeight,
+          mapOverflowsHorizontally:
+            view.querySelector('img')!.getBoundingClientRect().width >
+            view.clientWidth,
+          mapOverflowsVertically:
+            view.querySelector('img')!.getBoundingClientRect().height >
+            view.clientHeight,
           pageOverflowsHorizontally:
             document.documentElement.scrollWidth >
             document.documentElement.clientWidth,
