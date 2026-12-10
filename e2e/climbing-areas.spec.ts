@@ -4,7 +4,7 @@ const routeOnePoint = (route: SVGAElement) => {
   const matrix = route.getScreenCTM()
   if (!matrix) throw new Error('Route overlay is not in view')
   // A point on the vertical section of route 1 in the source SVG.
-  const { x, y } = new DOMPoint(105.15, 320).matrixTransform(matrix)
+  const { x, y } = new DOMPoint(265.46, 371.31).matrixTransform(matrix)
   return { x, y }
 }
 
@@ -12,7 +12,7 @@ const blueWheelLowerPitchPoint = (pitch: SVGGElement) => {
   const matrix = pitch.getScreenCTM()
   if (!matrix) throw new Error('Supporting pitch is not in view')
   // A point on the lower section of Четпром in the source SVG.
-  const { x, y } = new DOMPoint(735.91, 681.66).matrixTransform(matrix)
+  const { x, y } = new DOMPoint(994.01, 734).matrixTransform(matrix)
   return { x, y }
 }
 
@@ -20,7 +20,7 @@ test.describe('Climbing areas page', () => {
   test('renders the localized climbing map and all routes', async ({
     page,
   }) => {
-    await page.goto('/bg/climbing-areas/')
+    await page.goto('/bg/climbing-guide/')
 
     await expect(
       page.getByRole('heading', { name: 'Катерачни обекти', level: 1 }),
@@ -31,17 +31,17 @@ test.describe('Climbing areas page', () => {
     await expect(sectors.getByRole('link')).toHaveCount(6)
     await expect(page.locator('[data-climbing-map]')).toHaveCount(0)
     await sectors.getByRole('link', { name: 'Заслона' }).click()
-    await expect(page).toHaveURL('/bg/climbing-areas/zaslona/')
+    await expect(page).toHaveURL('/bg/climbing-guide/zaslona/')
     await expect(page).toHaveTitle(/Заслона.*Тетевен/)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
-      'https://cliffrise.com/bg/climbing-areas/zaslona/',
+      'https://cliffrise.com/bg/climbing-guide/zaslona/',
     )
     await expect(
       page.locator('link[rel="alternate"][hreflang="en"]'),
     ).toHaveAttribute(
       'href',
-      'https://cliffrise.com/en/climbing-areas/zaslona/',
+      'https://cliffrise.com/en/climbing-guide/zaslona/',
     )
     await expect(
       page.getByRole('img', {
@@ -55,18 +55,18 @@ test.describe('Climbing areas page', () => {
   })
 
   test('preserves old sector and route bookmarks', async ({ page }) => {
-    await page.goto('/en/climbing-areas/#area-panel-blue-wheel')
-    await expect(page).toHaveURL('/en/climbing-areas/blue-wheel/')
+    await page.goto('/en/climbing-guide/#area-panel-blue-wheel')
+    await expect(page).toHaveURL('/en/climbing-guide/blue-wheel/')
 
-    await page.goto('/en/climbing-areas/#shkolata-route-7')
+    await page.goto('/en/climbing-guide/#shkolata-route-7')
     await expect(page).toHaveURL(
-      '/en/climbing-areas/shkolata/#shkolata-route-7',
+      '/en/climbing-guide/shkolata/#shkolata-route-7',
     )
     await expect(page.locator('#shkolata-route-7')).toBeInViewport()
   })
 
   test('shows and filters the interactive Roofs topo', async ({ page }) => {
-    await page.goto('/en/climbing-areas/zaslona/')
+    await page.goto('/en/climbing-guide/zaslona/')
 
     const zaslonaLink = page.getByRole('link', { name: 'Zaslon', exact: true })
     const nextAreaLink = page.getByRole('link', {
@@ -82,7 +82,7 @@ test.describe('Climbing areas page', () => {
 
     await nextAreaLink.click()
 
-    await expect(page).toHaveURL('/en/climbing-areas/the-roofs/')
+    await expect(page).toHaveURL('/en/climbing-guide/the-roofs/')
     await expect(nextAreaLink).toHaveAttribute('aria-current', 'page')
     await expect(zaslonaPanel).toHaveCount(0)
     await expect(nextAreaPanel).toBeVisible()
@@ -118,9 +118,6 @@ test.describe('Climbing areas page', () => {
     ).toHaveText(['7b', '7b', '7a+'])
     await expect(map.locator('[data-map-route]:visible')).toHaveCount(3)
 
-    await nextAreaPanel
-      .getByRole('button', { name: 'Zoom in', exact: true })
-      .click()
     await map.locator('[data-map-marker="4"]').click()
     await expect(page.locator('#the-roofs-route-4')).toBeFocused()
 
@@ -132,7 +129,7 @@ test.describe('Climbing areas page', () => {
   test('filters the route table and the zoomable map by an inclusive grade range', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/zaslona/')
+    await page.goto('/en/climbing-guide/zaslona/')
 
     const min = page.getByRole('slider', { name: 'Minimum grade' })
     const max = page.getByRole('slider', { name: 'Maximum grade' })
@@ -184,11 +181,6 @@ test.describe('Climbing areas page', () => {
     await expect.poll(routeNumbers).toEqual(gradeSevenRoutes)
     await expect.poll(markerNumbers).toEqual(gradeSevenRoutes)
 
-    await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
-    await expect(visibleLines).toHaveCount(6)
-    await expect(visibleMarkers).toHaveCount(6)
-    await page.getByRole('button', { name: 'Fit map' }).click()
-
     await max.press('End')
     await minSelect.selectOption({ label: '8c+' })
     await expect(rows.locator('td:nth-child(3)')).toHaveText(['8c+?', '8c+?'])
@@ -204,7 +196,7 @@ test.describe('Climbing areas page', () => {
   test('shows and filters the interactive Blue Wheel topo', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/blue-wheel/')
+    await page.goto('/en/climbing-guide/blue-wheel/')
     await expect(
       page.getByRole('link', { name: 'Blue Wheel', exact: true }),
     ).toHaveAttribute('aria-current', 'page')
@@ -257,8 +249,6 @@ test.describe('Climbing areas page', () => {
       map.getByRole('tooltip').locator('[data-preview-name]'),
     ).toHaveText(['1. Конан'])
 
-    await area.getByRole('button', { name: 'Zoom in', exact: true }).click()
-    await expect(map.locator('[data-map-route]:visible')).toHaveCount(3)
     await map.locator('[data-map-marker="1"]').click()
     await expect(page).toHaveURL(/#blue-wheel-route-1$/)
     await expect(page.locator('#blue-wheel-route-1')).toBeFocused()
@@ -272,7 +262,7 @@ test.describe('Climbing areas page', () => {
   test('previews Blue Wheel branches separately above the shared start', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/blue-wheel/')
+    await page.goto('/en/climbing-guide/blue-wheel/')
     const map = page.locator('[data-climbing-map]')
     await map.scrollIntoViewIfNeeded()
 
@@ -281,9 +271,9 @@ test.describe('Climbing areas page', () => {
       {
         number: 21,
         name: '21. Лудо Младо ext.',
-        point: { x: 586.37, y: 237.26 },
+        point: { x: 846.29, y: 492.33 },
       },
-      { number: 22, name: '22. Лудо Биле', point: { x: 627.09, y: 206.32 } },
+      { number: 22, name: '22. Лудо Биле', point: { x: 887.01, y: 461.39 } },
     ]
     for (const { number, name, point } of branches) {
       const line = map.locator(`[data-map-route="${number}"]`)
@@ -312,7 +302,7 @@ test.describe('Climbing areas page', () => {
     const sharedPoint = await sharedLine.evaluate((route: SVGAElement) => {
       const matrix = route.getScreenCTM()
       if (!matrix) throw new Error('Route overlay is not in view')
-      const { x, y } = new DOMPoint(592, 500).matrixTransform(matrix)
+      const { x, y } = new DOMPoint(851.92, 755.07).matrixTransform(matrix)
       return { x, y }
     })
     await page.mouse.move(sharedPoint.x, sharedPoint.y)
@@ -326,15 +316,15 @@ test.describe('Climbing areas page', () => {
   test('highlights the whole Blue Wheel pitch chain when hovering the base line', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/blue-wheel/')
+    await page.goto('/en/climbing-guide/blue-wheel/')
     const map = page.locator('[data-climbing-map]')
     await map.scrollIntoViewIfNeeded()
 
     // Sample the middle of each first pitch, away from the number markers.
     const chains = [
-      { base: 25, point: { x: 734.09, y: 478.93 } },
-      { base: 28, point: { x: 761.39, y: 481.68 } },
-      { base: 31, point: { x: 780.92, y: 481.1 } },
+      { base: 25, point: { x: 994.01, y: 734 } },
+      { base: 28, point: { x: 1021.31, y: 736.75 } },
+      { base: 31, point: { x: 1040.84, y: 736.17 } },
     ]
     for (const { base, point } of chains) {
       const baseLine = map.locator(`[data-map-route="${base}"]`)
@@ -376,7 +366,7 @@ test.describe('Climbing areas page', () => {
   test('keeps the lower pitches of matching Blue Wheel routes on the map', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/blue-wheel/')
+    await page.goto('/en/climbing-guide/blue-wheel/')
 
     await page
       .getByRole('combobox', { name: 'Minimum grade' })
@@ -445,53 +435,45 @@ test.describe('Climbing areas page', () => {
   })
 
   test('zooms and fits the localized map in place', async ({ page }) => {
-    await page.goto('/bg/climbing-areas/zaslona/')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/bg/climbing-guide/zaslona/')
 
     const level = page.locator('#zaslona-map-zoom [data-map-zoom-level]')
-    await page.getByRole('button', { name: 'Увеличи', exact: true }).click()
-    await expect(level).toHaveText('125%')
+    await expect(
+      page.getByRole('button', { name: 'Увеличи', exact: true }),
+    ).toBeEnabled()
+    await expect(level).not.toHaveText('100%')
     await expect(page.locator('dialog[open]')).toHaveCount(0)
     await page.getByRole('button', { name: 'Побери картата' }).click()
     await expect(level).toHaveText('100%')
   })
 
-  test('zooms and pans the original map without enlarging past its pixel width', async ({
+  test('opens below the zoom cap and pans only left and right', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/zaslona/')
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.goto('/en/climbing-guide/zaslona/')
     const zoom = page.locator('#zaslona-map-zoom')
     const viewport = zoom.getByRole('region', { name: 'Climbing map viewer' })
-    const image = zoom.getByRole('img', {
-      name: 'Map of the climbing routes at Zaslon',
-    })
+    const image = zoom.locator('[data-climbing-map] img')
     const width = () =>
       image.evaluate((img) => img.getBoundingClientRect().width)
     const zoomIn = zoom.getByRole('button', { name: 'Zoom in', exact: true })
     const zoomOut = zoom.getByRole('button', { name: 'Zoom out', exact: true })
     const fit = zoom.getByRole('button', { name: 'Fit map' })
-    const fitWidth = await width()
-
-    await expect(zoomOut).toBeDisabled()
-    await zoomIn.click()
-    await expect.poll(width).toBeGreaterThan(fitWidth)
-    const widthAfterButton = await width()
-    await viewport.hover()
-    await page.mouse.wheel(0, -160)
-    await expect.poll(width).toBeGreaterThan(widthAfterButton)
-
-    for (let step = 0; step < 12 && !(await zoomIn.isDisabled()); step++) {
-      await zoomIn.click()
-    }
-    await expect(zoomIn).toBeDisabled()
-    await expect.poll(width).toBe(2200)
-    await expect(image).toHaveAttribute('sizes', '2200px')
-    await expect
-      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
-      .toBe(2200)
+    await expect(zoomIn).toBeEnabled()
+    await expect.poll(width).toBe(1980)
+    await expect(image).toHaveAttribute('sizes', '1980px')
     expect(await zoom.locator('[data-route-overlay]').boundingBox()).toEqual(
       await image.boundingBox(),
     )
 
+    await viewport.scrollIntoViewIfNeeded()
+    await expect
+      .poll(() =>
+        viewport.evaluate((view) => view.scrollHeight - view.clientHeight),
+      )
+      .toBe(0)
     const beforeDrag = await viewport.evaluate((view) => view.scrollLeft)
     const box = await viewport.boundingBox()
     if (!box) throw new Error('Map viewport is not visible')
@@ -499,19 +481,34 @@ test.describe('Climbing areas page', () => {
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(x - 100, y, { steps: 5 })
+    await page.mouse.move(x - 100, y - 70, { steps: 5 })
     await page.mouse.up()
     await expect
       .poll(() => viewport.evaluate((view) => view.scrollLeft))
       .toBeGreaterThan(beforeDrag)
+    await expect.poll(() => viewport.evaluate((view) => view.scrollTop)).toBe(0)
     await expect(zoom).toBeVisible()
 
+    await page.mouse.wheel(0, 100)
+    await expect.poll(width).toBe(1980)
+
+    await zoomIn.click()
+    await expect.poll(width).toBe(2200)
+    await expect(zoomIn).toBeDisabled()
+    await expect(image).toHaveAttribute('sizes', '2200px')
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBe(2200)
+
     await fit.click()
-    await expect.poll(width).toBe(fitWidth)
+    await expect.poll(width).toBe(390)
     await expect(zoomOut).toBeDisabled()
     await expect
       .poll(() => viewport.evaluate((view) => view.scrollLeft))
       .toBe(0)
+
+    await zoomIn.click()
+    await expect.poll(width).toBeGreaterThan(390)
   })
 
   const newTopos = [
@@ -542,7 +539,7 @@ test.describe('Climbing areas page', () => {
     test(`filters routes at ${name} and links the topo to the table`, async ({
       page,
     }) => {
-      await page.goto(`/en/climbing-areas/${id}/`)
+      await page.goto(`/en/climbing-guide/${id}/`)
       const area = page.getByRole('region', { name, exact: true })
       const rows = area.locator('tbody tr:visible')
       const map = area.locator('[data-climbing-map]')
@@ -578,7 +575,6 @@ test.describe('Climbing areas page', () => {
       await expect(map.locator('[data-map-route]:visible')).toHaveCount(1)
       await expect(map.locator('[data-map-marker]:visible')).toHaveCount(1)
 
-      await area.getByRole('button', { name: 'Zoom in', exact: true }).click()
       await expect(map.locator('[data-map-route]:visible')).toHaveCount(1)
       await map.locator(`[data-map-marker="${filteredRoute}"]`).click()
       await expect(row).toBeFocused()
@@ -588,7 +584,7 @@ test.describe('Climbing areas page', () => {
   test('matches the School route with a split grade at either grade', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/shkolata/')
+    await page.goto('/en/climbing-guide/shkolata/')
     const area = page.getByRole('region', { name: 'The School' })
     const row = area.locator('#shkolata-route-7')
     const min = area.getByRole('combobox', { name: 'Minimum grade' })
@@ -605,7 +601,7 @@ test.describe('Climbing areas page', () => {
   test('previews a hovered line and jumps to its table row on click', async ({
     page,
   }) => {
-    await page.goto('/en/climbing-areas/zaslona/')
+    await page.goto('/en/climbing-guide/zaslona/')
     const route = page.getByRole('link', { name: '1. Отряд 13', exact: true })
     const routeHit = page.locator('[data-route-hit="1"]')
     await route.evaluate((link) =>
@@ -635,12 +631,7 @@ test.describe('Climbing areas page', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/en/climbing-areas/zaslona/')
-
-    const zoomIn = page.getByRole('button', { name: 'Zoom in', exact: true })
-    await zoomIn.click()
-    await zoomIn.click()
-    await zoomIn.click()
+    await page.goto('/en/climbing-guide/zaslona/')
 
     const route = page.locator('#zaslona-map-route-1')
     await expect(route).not.toBeInViewport()
@@ -660,7 +651,7 @@ test.describe('Climbing areas page', () => {
   })
 
   test('previews both parts of a route with an extension', async ({ page }) => {
-    await page.goto('/en/climbing-areas/zaslona/')
+    await page.goto('/en/climbing-guide/zaslona/')
     const map = page.locator('[data-climbing-map]:visible')
     const preview = map.getByRole('tooltip')
     const names = preview.locator('[data-preview-name]')
@@ -677,7 +668,7 @@ test.describe('Climbing areas page', () => {
     const sharedPoint = await sharedLine.evaluate((route: SVGAElement) => {
       const matrix = route.getScreenCTM()
       if (!matrix) throw new Error('Route overlay is not in view')
-      const { x, y } = new DOMPoint(950, 500).matrixTransform(matrix)
+      const { x, y } = new DOMPoint(1120.31, 553.68).matrixTransform(matrix)
       return { x, y }
     })
     await page.mouse.move(sharedPoint.x, sharedPoint.y)
@@ -689,7 +680,7 @@ test.describe('Climbing areas page', () => {
         const matrix = link.getScreenCTM()
         if (!matrix) throw new Error('Route overlay is not in view')
         // A point on route 24 above the intermediate anchor of route 23.
-        const { x, y } = new DOMPoint(1008.4, 220).matrixTransform(matrix)
+        const { x, y } = new DOMPoint(1178.71, 273.68).matrixTransform(matrix)
         return { x, y }
       })
     await page.mouse.move(upperPoint.x, upperPoint.y)
@@ -717,12 +708,14 @@ test.describe('Climbing areas page', () => {
     test('taps a retained lower line to preview and open the matching upper pitch', async ({
       page,
     }) => {
-      await page.goto('/en/climbing-areas/blue-wheel/')
+      await page.goto('/en/climbing-guide/blue-wheel/')
       await page
         .getByRole('combobox', { name: 'Minimum grade' })
         .selectOption({ label: '8b' })
       const lowerPitch = page.locator('[data-supporting-pitch="25"]')
-      await lowerPitch.scrollIntoViewIfNeeded()
+      await lowerPitch.evaluate((pitch) =>
+        pitch.scrollIntoView({ block: 'center', inline: 'center' }),
+      )
       const point = await lowerPitch.evaluate(blueWheelLowerPitchPoint)
 
       await page.touchscreen.tap(point.x, point.y)
@@ -736,14 +729,13 @@ test.describe('Climbing areas page', () => {
     test('pinches to zoom the map without activating a route', async ({
       page,
     }) => {
-      await page.goto('/en/climbing-areas/zaslona/')
+      await page.goto('/en/climbing-guide/zaslona/')
       const zoom = page.locator('#zaslona-map-zoom')
       const viewport = zoom.getByRole('region', { name: 'Climbing map viewer' })
-      const image = zoom.getByRole('img', {
-        name: 'Map of the climbing routes at Zaslon',
-      })
+      const image = zoom.locator('[data-climbing-map] img')
       const imageWidth = () =>
         image.evaluate((img) => img.getBoundingClientRect().width)
+      await zoom.getByRole('button', { name: 'Fit map' }).tap()
       const fitWidth = await imageWidth()
       await viewport.scrollIntoViewIfNeeded()
       const box = await viewport.boundingBox()
@@ -776,13 +768,12 @@ test.describe('Climbing areas page', () => {
     test('previews on first tap and goes to the route from the zoomed map on the second', async ({
       page,
     }) => {
-      await page.goto('/en/climbing-areas/zaslona/')
+      await page.goto('/en/climbing-guide/zaslona/')
       const zoom = page.locator('#zaslona-map-zoom')
-      await zoom.getByRole('button', { name: 'Zoom in', exact: true }).tap()
-      await zoom
-        .getByRole('region', { name: 'Climbing map viewer' })
-        .scrollIntoViewIfNeeded()
       const route = zoom.getByRole('link', { name: '1. Отряд 13', exact: true })
+      await route.evaluate((line) =>
+        line.scrollIntoView({ block: 'center', inline: 'center' }),
+      )
       const point = await route.evaluate(routeOnePoint)
 
       await page.touchscreen.tap(point.x, point.y)

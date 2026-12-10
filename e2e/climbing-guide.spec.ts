@@ -31,7 +31,7 @@ test.describe('Teteven climbing guide map', () => {
     )
     await expect(artworkCredit).toHaveAttribute('target', '_blank')
     await map.locator('[data-guide-link="blue-wheel"] rect').click()
-    await expect(page).toHaveURL('/en/climbing-areas/blue-wheel/')
+    await expect(page).toHaveURL('/en/climbing-guide/blue-wheel/')
     await expect(
       page.getByRole('heading', { name: 'Blue Wheel', level: 1 }),
     ).toBeVisible()
@@ -65,7 +65,7 @@ test.describe('Teteven climbing guide map', () => {
     await expect.poll(imageWidth).toBe(fitWidth)
   })
 
-  test('double-taps to zoom around the tapped point on mobile', async ({
+  test('double-taps to zoom around the tapped horizontal position on mobile', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -95,10 +95,7 @@ test.describe('Teteven climbing guide map', () => {
         throw new Error('Map image is missing')
       }
       const viewportBounds = element.getBoundingClientRect()
-      return {
-        x: (viewportBounds.left + tapPoint.x - bounds.left) / bounds.width,
-        y: (viewportBounds.top + tapPoint.y - bounds.top) / bounds.height,
-      }
+      return (viewportBounds.left + tapPoint.x - bounds.left) / bounds.width
     }, tapPoint)
 
     await viewport.evaluate((element, tapPoint) => {
@@ -134,29 +131,122 @@ test.describe('Teteven climbing guide map', () => {
         throw new Error('Map image is missing')
       }
       const viewportBounds = element.getBoundingClientRect()
-      return {
-        x: (viewportBounds.left + tapPoint.x - bounds.left) / bounds.width,
-        y: (viewportBounds.top + tapPoint.y - bounds.top) / bounds.height,
-      }
+      return (viewportBounds.left + tapPoint.x - bounds.left) / bounds.width
     }, tapPoint)
-    const zoomedImageSize = await image.evaluate((mapImage) => ({
-      width: mapImage.getBoundingClientRect().width,
-      height: mapImage.getBoundingClientRect().height,
-    }))
+    const zoomedImageWidth = await image.evaluate(
+      (mapImage) => mapImage.getBoundingClientRect().width,
+    )
     expect(
-      Math.abs(mapPointAfter.x - mapPointBefore.x) * zoomedImageSize.width,
+      Math.abs(mapPointAfter - mapPointBefore) * zoomedImageWidth,
     ).toBeLessThan(2)
-    expect(
-      Math.abs(mapPointAfter.y - mapPointBefore.y) * zoomedImageSize.height,
-    ).toBeLessThan(2)
+    await expect
+      .poll(() =>
+        viewport.evaluate((view) => view.scrollHeight - view.clientHeight),
+      )
+      .toBe(0)
   })
 
-  test('fills the mobile viewport with guide and sector maps', async ({
+  test.describe('mobile swipes', () => {
+    test.use({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 },
+    })
+
+    test('pans the map horizontally and scrolls the page vertically', async ({
+      page,
+    }) => {
+      await page.goto('/en/climbing-guide/')
+      const viewport = page.locator('#teteven-map-zoom [data-map-viewport]')
+      await viewport.evaluate((view) => view.scrollIntoView({ block: 'start' }))
+      const box = await viewport.boundingBox()
+      if (!box) throw new Error('Map viewport is not visible')
+
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      const session = await page.context().newCDPSession(page)
+      const swipe = async (dx: number, dy: number) => {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y }],
+        })
+        for (let step = 1; step <= 6; step++) {
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: x + (dx * step) / 6, y: y + (dy * step) / 6 }],
+          })
+        }
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        })
+      }
+      const position = () =>
+        viewport.evaluate((view) => ({
+          pageY: window.scrollY,
+          mapX: view.scrollLeft,
+          mapY: view.scrollTop,
+        }))
+
+      const initial = await position()
+      await swipe(-120, 0)
+      await expect
+        .poll(async () => (await position()).mapX)
+        .toBeGreaterThan(initial.mapX)
+      const panned = await position()
+      expect(panned.pageY).toBe(initial.pageY)
+      expect(panned.mapY).toBe(0)
+
+      await swipe(0, -150)
+      await expect
+        .poll(async () => (await position()).pageY)
+        .toBeGreaterThan(panned.pageY)
+      const scrolled = await position()
+      expect(scrolled.mapX).toBe(panned.mapX)
+      expect(scrolled.mapY).toBe(0)
+    })
+
+    test('opens the guide and a sector zoomed in on a wide touch viewport', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 844, height: 390 })
+
+      for (const path of [
+        '/en/climbing-guide/',
+        '/en/climbing-guide/zaslona/',
+      ]) {
+        await page.goto(path)
+        const viewer = page.locator('[data-map-zoom-viewer]')
+        const viewport = viewer.locator('[data-map-viewport]')
+        await expect(viewer.locator('[data-map-zoom-level]')).not.toHaveText(
+          '100%',
+        )
+        await expect(viewport).toHaveCSS('touch-action', 'pan-y')
+        await expect
+          .poll(() =>
+            viewport.evaluate((view) => view.scrollWidth - view.clientWidth),
+          )
+          .toBeGreaterThan(0)
+        await expect
+          .poll(() =>
+            viewport.evaluate((view) => view.scrollHeight - view.clientHeight),
+          )
+          .toBe(0)
+      }
+    })
+  })
+
+  test('opens zoomed in even when the browser lacks range media queries', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => {
+      const matchMedia = window.matchMedia.bind(window)
+      window.matchMedia = (query) =>
+        matchMedia(query.includes('width <') ? 'not all' : query)
+    })
 
-    for (const path of ['/en/climbing-guide/', '/en/climbing-areas/zaslona/']) {
+    for (const path of ['/en/climbing-guide/', '/en/climbing-guide/zaslona/']) {
       await page.goto(path)
       const viewer = page.locator('[data-map-zoom-viewer]')
       const viewport = viewer.locator('[data-map-viewport]')
@@ -174,8 +264,12 @@ test.describe('Teteven climbing guide map', () => {
       expect(viewerBox.height).toBeCloseTo(844, 0)
       expect(viewportBox.width).toBeCloseTo(390, 0)
       expect(viewportBox.height).toBeCloseTo(844, 0)
-      expect(imageBox.width).toBeGreaterThanOrEqual(viewportBox.width - 1)
-      expect(imageBox.height).toBeGreaterThanOrEqual(viewportBox.height - 1)
+      expect(imageBox.width).toBeGreaterThan(viewportBox.width)
+      expect(imageBox.height).toBeCloseTo(viewportBox.height * 0.9, 0)
+      expect(imageBox.y - viewportBox.y).toBeCloseTo(
+        (viewportBox.height - imageBox.height) / 2,
+        0,
+      )
     }
   })
 
@@ -214,7 +308,7 @@ test.describe('Teteven climbing guide map', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expect(label).toHaveCSS('animation-name', /label-pulse/)
     await map.locator('[data-guide-link="the-waterfall"] rect').click()
-    await expect(page).toHaveURL('/bg/climbing-areas/the-waterfall/')
+    await expect(page).toHaveURL('/bg/climbing-guide/the-waterfall/')
     await expect(
       page.getByRole('heading', { name: 'Водопада', level: 1 }),
     ).toBeVisible()
@@ -233,11 +327,16 @@ test.describe('Teteven climbing guide map', () => {
           .locator('..')
           .locator('img')
           .evaluate((image: HTMLImageElement) => {
-            const firstCandidate = image.srcset.split(' ')[0]
+            const candidate = image.srcset
+              .split(',')
+              .map((source) => source.trim().split(/\s+/))
+              .find(
+                ([url]) =>
+                  new URL(url, document.baseURI).href === image.currentSrc,
+              )
             return (
               image.naturalWidth > 0 &&
-              image.currentSrc ===
-                new URL(firstCandidate, document.baseURI).href
+              Number.parseInt(candidate?.[1] ?? '', 10) >= image.clientWidth
             )
           }),
       )
@@ -265,7 +364,7 @@ test.describe('Teteven climbing guide map', () => {
       .getByRole('link', { name: 'Climbing Areas', exact: true })
       .click()
     await page.getByRole('link', { name: 'The Roofs', exact: true }).click()
-    await expect(page).toHaveURL('/en/climbing-areas/the-roofs/')
+    await expect(page).toHaveURL('/en/climbing-guide/the-roofs/')
     await expect(
       page.getByRole('table', { name: 'Climbing routes at The Roofs' }),
     ).toBeVisible()

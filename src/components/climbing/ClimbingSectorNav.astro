@@ -18,7 +18,7 @@ const { climbingAreasPage: text } = getTranslations(Astro.params)
         <li>
           <a
             id={current ? undefined : `area-panel-${id}`}
-            href={getRelativeLocaleUrl(lang, `climbing-areas/${id}`)}
+            href={getRelativeLocaleUrl(lang, `climbing-guide/${id}`)}
             aria-current={current === id ? 'page' : undefined}
             class="flex min-h-11 items-center justify-center bg-[#f5f5f5] px-2 py-3 text-center text-sm font-semibold text-neutral-700 hover:bg-neutral-200 aria-[current=page]:bg-black aria-[current=page]:text-white"
           >
