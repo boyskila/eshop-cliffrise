@@ -134,6 +134,13 @@ const { id, text, horizontal = false } = Astro.props
     let width = 0
     let openingView = true
     let dragStart: Point | undefined
+    let touchPan:
+      | {
+          start: Touch
+          scrollLeft: number
+          direction?: 'horizontal' | 'vertical'
+        }
+      | undefined
     let lastTap: { point: Point; time: number } | undefined
     let suppressClick = false
 
@@ -320,10 +327,14 @@ const { id, text, horizontal = false } = Astro.props
       suppressClick = true
       lastTap = undefined
       viewport.setAttribute('data-panning', '')
+      map.dispatchEvent(new Event('map-view-change'))
+    }
+
+    const beginPointerGesture = () => {
+      beginGesture()
       for (const id of pointers.keys()) {
         viewport.setPointerCapture(id)
       }
-      map.dispatchEvent(new Event('map-view-change'))
     }
 
     const pinch = () => {
@@ -351,7 +362,7 @@ const { id, text, horizontal = false } = Astro.props
       }
       pointers.set(event.pointerId, point)
       if (pointers.size === 2) {
-        beginGesture()
+        beginPointerGesture()
       }
     })
 
@@ -377,7 +388,7 @@ const { id, text, horizontal = false } = Astro.props
         }
 
         const horizontal = pansHorizontally()
-        // Let the browser pan its horizontal scroller on a single-finger swipe.
+        // Single-finger horizontal drags use Touch Events independently of pointers.
         if (horizontal && event.pointerType === 'touch') return
 
         const canPan =
@@ -387,7 +398,7 @@ const { id, text, horizontal = false } = Astro.props
           const dx = Math.abs(point.x - dragStart.x)
           const dy = Math.abs(point.y - dragStart.y)
           if (horizontal ? dx > Math.max(5, dy) : Math.hypot(dx, dy) > 5) {
-            beginGesture()
+            beginPointerGesture()
           }
         }
         if (suppressClick) {
@@ -398,6 +409,53 @@ const { id, text, horizontal = false } = Astro.props
       },
       { capture: true },
     )
+
+    viewport.addEventListener(
+      'touchstart',
+      (event) => {
+        touchPan = undefined
+        if (!pansHorizontally() || event.touches.length !== 1) return
+
+        suppressClick = false
+        if (viewport.scrollWidth > viewport.clientWidth) {
+          touchPan = {
+            start: event.touches[0],
+            scrollLeft: viewport.scrollLeft,
+          }
+        }
+      },
+      { passive: true },
+    )
+
+    viewport.addEventListener(
+      'touchmove',
+      (event) => {
+        if (!touchPan || event.touches.length !== 1) return
+
+        const touch = event.touches[0]
+        const dx = touch.clientX - touchPan.start.clientX
+        const dy = touch.clientY - touchPan.start.clientY
+        if (!touchPan.direction && Math.max(Math.abs(dx), Math.abs(dy)) > 5) {
+          touchPan.direction =
+            Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical'
+          if (touchPan.direction === 'horizontal') beginGesture()
+        }
+        if (touchPan.direction !== 'horizontal') return
+
+        if (event.cancelable) event.preventDefault()
+        viewport.scrollLeft = touchPan.scrollLeft - dx
+      },
+      { passive: false },
+    )
+
+    const endTouchPan = () => {
+      if (touchPan?.direction === 'horizontal') {
+        viewport.removeAttribute('data-panning')
+      }
+      touchPan = undefined
+    }
+    viewport.addEventListener('touchend', endTouchPan)
+    viewport.addEventListener('touchcancel', endTouchPan)
 
     const endPointer = (event: PointerEvent) => {
       const point = pointAt(event)
@@ -492,7 +550,7 @@ const { id, text, horizontal = false } = Astro.props
     )
     .map-viewport {
     touch-action: manipulation;
-    touch-action: pan-x pan-y;
+    touch-action: pan-y;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior: contain auto;
@@ -529,7 +587,7 @@ const { id, text, horizontal = false } = Astro.props
   @media (max-width: 47.999rem), (pointer: coarse) {
     [data-map-zoom-viewer][data-horizontal-pan='mobile'] .map-viewport {
       touch-action: manipulation;
-      touch-action: pan-x pan-y;
+      touch-action: pan-y;
       overflow-x: auto;
       overflow-y: hidden;
       overscroll-behavior: contain auto;
