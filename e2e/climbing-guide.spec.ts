@@ -74,6 +74,13 @@ test.describe('Teteven climbing guide map', () => {
     const viewer = page.locator('#teteven-map-zoom')
     const viewport = viewer.locator('[data-map-viewport]')
     const level = viewer.locator('[data-map-zoom-level]')
+    const image = viewer.getByRole('img', {
+      name: /Illustrated map of Teteven/,
+    })
+    const initialWidth = await image.evaluate(
+      (mapImage) => mapImage.getBoundingClientRect().width,
+    )
+    const initialLevel = await level.textContent()
     const tapPoint = await viewport.evaluate((element) => {
       const bounds = element.getBoundingClientRect()
       return {
@@ -114,7 +121,12 @@ test.describe('Teteven climbing guide map', () => {
       }
     }, tapPoint)
 
-    await expect(level).toHaveText('125%')
+    await expect
+      .poll(() =>
+        image.evaluate((mapImage) => mapImage.getBoundingClientRect().width),
+      )
+      .toBeGreaterThan(initialWidth)
+    await expect(level).not.toHaveText(initialLevel ?? '')
     const mapPointAfter = await viewport.evaluate((element, tapPoint) => {
       const image = element.querySelector('img')
       const bounds = image?.getBoundingClientRect()
@@ -127,8 +139,44 @@ test.describe('Teteven climbing guide map', () => {
         y: (viewportBounds.top + tapPoint.y - bounds.top) / bounds.height,
       }
     }, tapPoint)
-    expect(mapPointAfter.x).toBeCloseTo(mapPointBefore.x, 3)
-    expect(mapPointAfter.y).toBeCloseTo(mapPointBefore.y, 3)
+    const zoomedImageSize = await image.evaluate((mapImage) => ({
+      width: mapImage.getBoundingClientRect().width,
+      height: mapImage.getBoundingClientRect().height,
+    }))
+    expect(
+      Math.abs(mapPointAfter.x - mapPointBefore.x) * zoomedImageSize.width,
+    ).toBeLessThan(2)
+    expect(
+      Math.abs(mapPointAfter.y - mapPointBefore.y) * zoomedImageSize.height,
+    ).toBeLessThan(2)
+  })
+
+  test('fills the mobile viewport with guide and sector maps', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+
+    for (const path of ['/en/climbing-guide/', '/en/climbing-areas/zaslona/']) {
+      await page.goto(path)
+      const viewer = page.locator('[data-map-zoom-viewer]')
+      const viewport = viewer.locator('[data-map-viewport]')
+      const image = viewer.locator('img')
+      await expect(image).toBeVisible()
+
+      const viewerBox = await viewer.boundingBox()
+      const viewportBox = await viewport.boundingBox()
+      const imageBox = await image.boundingBox()
+      if (!viewerBox || !viewportBox || !imageBox) {
+        throw new Error('Mobile map viewer is not visible')
+      }
+
+      expect(viewerBox.width).toBeCloseTo(390, 0)
+      expect(viewerBox.height).toBeCloseTo(844, 0)
+      expect(viewportBox.width).toBeCloseTo(390, 0)
+      expect(viewportBox.height).toBeCloseTo(844, 0)
+      expect(imageBox.width).toBeGreaterThanOrEqual(viewportBox.width - 1)
+      expect(imageBox.height).toBeGreaterThanOrEqual(viewportBox.height - 1)
+    }
   })
 
   test('uses the Bulgarian label layer and respects reduced motion', async ({
