@@ -102,28 +102,28 @@
     "areaSelectorLabel": "Choose a climbing area",
     "areas": {
       "zaslona": {
-        "name": "Zaslon",
-        "description": "Explore 40 routes at Zaslon in Teteven, with route lengths, bolt counts and approach details."
+        "name": "The Shelter",
+        "description": ""
       },
       "blue-wheel": {
         "name": "Blue Wheel",
-        "description": "Explore 40 routes, pitches and extensions at Blue Wheel in Teteven, including the three pitches of Герой."
+        "description": ""
       },
       "the-roofs": {
         "name": "The Roofs",
-        "description": "The Roofs in Teteven has 16 routes and extensions, with grades from 7a+ to 8b+."
+        "description": ""
       },
       "the-waterfall": {
         "name": "The Waterfall",
-        "description": "The Waterfall in Teteven has 10 routes and extensions graded 6a+ to 7c+, including Гостилница Хрельо and its extension Чичо Иво."
+        "description": ""
       },
       "kartelejka": {
         "name": "Kartelejka",
-        "description": "Explore 16 routes and extensions at Kartelejka in Teteven, starting at 6a+, with grades and bolt counts on the topo."
+        "description": ""
       },
       "shkolata": {
         "name": "The School",
-        "description": "Shkolata (The School) in Teteven has seven routes and extensions, including Ликантроп, listed at 6c+/7a."
+        "description": ""
       }
     },
     "areaMapAlt": "Map of the climbing routes at {area}",
@@ -134,6 +134,7 @@
     "mapZoomFit": "Fit map",
     "mapViewport": "Climbing map viewer",
     "mapZoomHelp": "Scroll or pinch to zoom. Double-tap to zoom in at that point. Drag or use the arrow keys to pan.",
+    "mapHorizontalHelp": "Drag left or right, or use the left and right arrow keys. Swipe up or down to scroll the page.",
     "coordinates": "42.905829, 24.258313",
     "parking": "40-minute walk from the parking area",
     "orientation": "Southwest · sun until noon",

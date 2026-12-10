@@ -14,7 +14,7 @@ interface Props {
   artwork: {
     image: ImageMetadata
     routes: string
-    transform: string
+    transform?: string
   }
   routeData: readonly {
     name: string
@@ -57,8 +57,14 @@ const showLength = routes.some((route) => route.length !== null)
   aria-label={name}
   class="scroll-mt-24"
 >
+  <ClimbingGradeFilter
+    {grades}
+    label={text.gradeFilter}
+    minimumLabel={text.minimumGrade}
+    maximumLabel={text.maximumGrade}
+  />
   <div class="pt-4">
-    <ClimbingMapZoom id={`${areaId}-map-zoom`} {text}>
+    <ClimbingMapZoom id={`${areaId}-map-zoom`} {text} horizontal>
       <ClimbingAreaMap
         {text}
         {artwork}
@@ -73,13 +79,6 @@ const showLength = routes.some((route) => route.length !== null)
   <div class="bg-[#f7f7f7]">
     <slot name="access" />
   </div>
-
-  <ClimbingGradeFilter
-    {grades}
-    label={text.gradeFilter}
-    minimumLabel={text.minimumGrade}
-    maximumLabel={text.maximumGrade}
-  />
 
   <div class="mt-4 overflow-x-auto">
     <table class="w-full table-fixed border-collapse text-[11px] md:text-base">

@@ -20,7 +20,6 @@ export const climbingSectors = [
     artwork: {
       image: zaslonaMap,
       routes: '/assets/climbing-areas/routes/zaslona.svg',
-      transform: 'translate(163 51) scale(1.004 1)',
     },
   },
   {
@@ -29,7 +28,6 @@ export const climbingSectors = [
     artwork: {
       image: blueWheelMap,
       routes: '/assets/climbing-areas/routes/blue-wheel.svg',
-      transform: 'translate(573 172) scale(1.12)',
     },
   },
   {
@@ -38,7 +36,6 @@ export const climbingSectors = [
     artwork: {
       image: roofsMap,
       routes: '/assets/climbing-areas/routes/roof.svg',
-      transform: 'translate(600 120) scale(1.04)',
     },
   },
   {
@@ -47,7 +44,6 @@ export const climbingSectors = [
     artwork: {
       image: waterfallMap,
       routes: '/assets/climbing-areas/routes/waterfall.svg',
-      transform: 'translate(458 68) scale(1.02)',
     },
   },
   {
@@ -56,7 +52,6 @@ export const climbingSectors = [
     artwork: {
       image: kartelejkaMap,
       routes: '/assets/climbing-areas/routes/kartelejka.svg',
-      transform: 'translate(620 117) scale(1.02)',
     },
   },
   {
@@ -65,7 +60,6 @@ export const climbingSectors = [
     artwork: {
       image: shkolataMap,
       routes: '/assets/climbing-areas/routes/shkolata.svg',
-      transform: 'translate(740 51) scale(1.05)',
     },
   },
 ] as const

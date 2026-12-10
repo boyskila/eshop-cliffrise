@@ -11,7 +11,7 @@ interface Props {
   artwork: {
     image: ImageMetadata
     routes: string
-    transform: string
+    transform?: string
   }
   showLength: boolean
   routes: readonly {
@@ -83,7 +83,7 @@ for (const { number, earlier } of routePaths) {
     class="pointer-events-none absolute inset-0 size-full"
     data-route-overlay
   >
-    <!-- The route artwork was cropped to its own bounds in the SVG export. -->
+    <!-- Cropped route exports have a transform to align them with the image. -->
     <g {transform}>
       {
         routes

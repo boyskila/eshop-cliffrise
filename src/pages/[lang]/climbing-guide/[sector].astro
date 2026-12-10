@@ -3,7 +3,6 @@ import { getRelativeLocaleUrl } from 'astro:i18n'
 import MainLayout from '@layouts/MainLayout.astro'
 import Divider from '@components/ui/Divider.astro'
 import ClimbingAreaPanel from '@components/climbing/ClimbingAreaPanel.astro'
-import ClimbingSectorNav from '@components/climbing/ClimbingSectorNav.astro'
 import FeedbackSection from '@components/sections/FeedbackSection.astro'
 import { getLang, getTranslations } from '@utils/i18'
 import { SUPPORTED_LANGS } from '@constants'
@@ -38,7 +37,7 @@ const localize = (pattern: string) => pattern.replace('{area}', name)
 >
   <section class="mx-auto max-w-[1296px] px-5 pt-10 md:px-10 lg:px-0 lg:pt-14">
     <a
-      href={getRelativeLocaleUrl(lang, 'climbing-areas')}
+      href={getRelativeLocaleUrl(lang, 'climbing-guide')}
       class="text-sm underline underline-offset-3"
     >
       {climbingAreasPage.title}
@@ -48,8 +47,6 @@ const localize = (pattern: string) => pattern.replace('{area}', name)
     >
       {name}
     </h1>
-    <p class="mt-3 max-w-2xl text-sm md:text-base">{description}</p>
-    <ClimbingSectorNav current={sector.id} />
 
     <ClimbingAreaPanel
       areaId={sector.id}
