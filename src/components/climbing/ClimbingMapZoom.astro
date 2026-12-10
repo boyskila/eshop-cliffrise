@@ -32,7 +32,8 @@ const { id, text, horizontal = false } = Astro.props
       type="button"
       data-map-zoom-in
       aria-label={text.mapZoomIn}
-      class="zoom-control text-xl">+</button
+      class="zoom-control text-xl"
+      disabled>+</button
     >
     <output
       data-map-zoom-level
@@ -82,448 +83,459 @@ const { id, text, horizontal = false } = Astro.props
   </p>
 </div>
 
-<script>
-  type Point = { x: number; y: number }
-  const zoomStep = 1.25
-  const horizontalOpeningScale = 0.9
-  const doubleTapInterval = 300
-  const doubleTapRadius = 32
-  const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+<script is:inline>
+  // Keep the map usable when a cached page cannot load its bundled scripts.
+  document.addEventListener(
+    'DOMContentLoaded',
+    () => {
+      const zoomStep = 1.25
+      const horizontalOpeningScale = 0.9
+      const doubleTapInterval = 300
+      const doubleTapRadius = 32
+      const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
-  for (const viewer of document.querySelectorAll<HTMLElement>(
-    '[data-map-zoom-viewer]',
-  )) {
-    const viewport = viewer.querySelector<HTMLElement>('[data-map-viewport]')
-    const surface = viewer.querySelector<HTMLElement>('[data-map-surface]')
-    const map = surface?.querySelector('[data-climbing-map], [data-guide-map]')
-    const image = surface?.querySelector('img')
-    const zoomOut = viewer.querySelector<HTMLButtonElement>(
-      '[data-map-zoom-out]',
-    )
-    const zoomIn = viewer.querySelector<HTMLButtonElement>('[data-map-zoom-in]')
-    const fitButton = viewer.querySelector<HTMLButtonElement>(
-      '[data-map-zoom-fit]',
-    )
-    const level = viewer.querySelector<HTMLOutputElement>(
-      '[data-map-zoom-level]',
-    )
-    if (
-      !viewport ||
-      !surface ||
-      !map ||
-      !image ||
-      !zoomOut ||
-      !zoomIn ||
-      !fitButton ||
-      !level
-    ) {
-      continue
-    }
+      for (const viewer of document.querySelectorAll(
+        '[data-map-zoom-viewer]',
+      )) {
+        if (viewer.hasAttribute('data-map-initialized')) continue
 
-    const sourceWidth = Number(image.getAttribute('width'))
-    const ratio = sourceWidth / Number(image.getAttribute('height'))
-    const mobileLayout = window.matchMedia(
-      '(max-width: 47.999rem), (pointer: coarse)',
-    )
-    const panMode = viewer.getAttribute('data-horizontal-pan')
-    const pansHorizontally = () =>
-      panMode !== null && (panMode !== 'mobile' || mobileLayout.matches)
-    const pointers = new Map<number, Point>()
-    let fitWidth = 0
-    let maxWidth = sourceWidth
-    let width = 0
-    let openingView = true
-    let dragStart: Point | undefined
-    let touchPan:
-      | {
-          start: Touch
-          scrollLeft: number
-          direction?: 'horizontal' | 'vertical'
-        }
-      | undefined
-    let lastTap: { point: Point; time: number } | undefined
-    let suppressClick = false
+        const viewport = viewer.querySelector('[data-map-viewport]')
+        const surface = viewer.querySelector('[data-map-surface]')
+        if (!viewport || !surface) continue
 
-    const center = (): Point => ({
-      x: viewport.clientWidth / 2,
-      y: viewport.clientHeight / 2,
-    })
-
-    const pointAt = (event: MouseEvent): Point => {
-      const bounds = viewport.getBoundingClientRect()
-      return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
-    }
-
-    const getFitWidth = () =>
-      Math.min(viewport.clientWidth, viewport.clientHeight * ratio, sourceWidth)
-    const getCoverWidth = () =>
-      Math.min(
-        sourceWidth,
-        Math.max(viewport.clientWidth, viewport.clientHeight * ratio),
-      )
-    // Keep horizontally panned maps within the viewport height.
-    const getMaxWidth = (fittedWidth: number) => {
-      if (!pansHorizontally()) return sourceWidth
-      return mobileLayout.matches
-        ? Math.min(sourceWidth, viewport.clientHeight * ratio)
-        : fittedWidth
-    }
-
-    const setWidth = (requested: number) => {
-      width = Math.min(maxWidth, Math.max(fitWidth, requested))
-      surface.style.width = `${width}px`
-      image.sizes = `${Math.ceil(width)}px`
-      const fitted = width <= fitWidth + 0.5
-      zoomOut.disabled = fitted
-      fitButton.disabled = fitted
-      zoomIn.disabled = width >= maxWidth - 0.5
-      viewport.toggleAttribute('data-pannable', !fitted)
-      level.value = `${Math.round((width / fitWidth) * 100)}%`
-    }
-
-    const zoomTo = (
-      nextWidth: number,
-      anchor = center(),
-      destination = anchor,
-    ) => {
-      if (!width) {
-        return
-      }
-      const horizontal = pansHorizontally()
-      const x = (viewport.scrollLeft + anchor.x - surface.offsetLeft) / width
-      const y = horizontal
-        ? 0
-        : (viewport.scrollTop + anchor.y - surface.offsetTop) / (width / ratio)
-      setWidth(nextWidth)
-      viewport.scrollLeft = surface.offsetLeft + x * width - destination.x
-      if (!horizontal) {
-        viewport.scrollTop =
-          surface.offsetTop + (y * width) / ratio - destination.y
-      }
-      map.dispatchEvent(new Event('map-view-change'))
-    }
-
-    const fit = () => {
-      fitWidth = getFitWidth()
-      if (!fitWidth) {
-        return
-      }
-      setWidth(fitWidth)
-      viewport.scrollTo(0, 0)
-      map.dispatchEvent(new Event('map-view-change'))
-    }
-
-    const changeZoom = (...args: Parameters<typeof zoomTo>) => {
-      openingView = false
-      zoomTo(...args)
-    }
-
-    const fitMap = () => {
-      openingView = false
-      fit()
-    }
-
-    const openMap = () => {
-      if (!mobileLayout.matches) {
-        fit()
-        return
-      }
-
-      const horizontal = pansHorizontally()
-      const openingWidth = Math.max(
-        maxWidth * horizontalOpeningScale,
-        (fitWidth + maxWidth) / 2,
-      )
-      setWidth(horizontal ? openingWidth : getCoverWidth())
-      viewport.scrollLeft = Math.max(
-        0,
-        (surface.offsetWidth - viewport.clientWidth) / 2,
-      )
-      if (!horizontal) {
-        viewport.scrollTop = Math.max(
-          0,
-          (surface.offsetHeight - viewport.clientHeight) / 2,
+        const map = surface.querySelector(
+          '[data-climbing-map], [data-guide-map]',
         )
-      }
-      map.dispatchEvent(new Event('map-view-change'))
-    }
+        const image = surface.querySelector('img')
+        const zoomOut = viewer.querySelector('[data-map-zoom-out]')
+        const zoomIn = viewer.querySelector('[data-map-zoom-in]')
+        const fitButton = viewer.querySelector('[data-map-zoom-fit]')
+        const level = viewer.querySelector('[data-map-zoom-level]')
+        if (!map || !image || !zoomOut || !zoomIn || !fitButton || !level)
+          continue
 
-    const updateZoomLimits = () => {
-      // Short touch layouts can grow with the page so the whole map remains
-      // visible vertically while there is room to zoom and pan sideways.
-      if (mobileLayout.matches && pansHorizontally()) {
-        const zoomedWidth = Math.min(
-          sourceWidth,
-          viewport.clientWidth * zoomStep,
+        const sourceWidth = Number(image.getAttribute('width'))
+        const ratio = sourceWidth / Number(image.getAttribute('height'))
+        const mobileLayout = window.matchMedia(
+          '(max-width: 47.999rem), (pointer: coarse)',
         )
-        const minHeight = Math.ceil(zoomedWidth / ratio)
-        viewer.style.setProperty('--map-min-height', `${minHeight}px`)
-      } else {
-        viewer.style.removeProperty('--map-min-height')
-      }
-      const nextFit = getFitWidth()
-      const nextMax = getMaxWidth(nextFit)
-      if (!nextFit || (nextFit === fitWidth && nextMax === maxWidth)) return
+        const panMode = viewer.getAttribute('data-horizontal-pan')
+        const pansHorizontally = () =>
+          panMode !== null && (panMode !== 'mobile' || mobileLayout.matches)
+        const pointers = new Map()
+        let fitWidth = 0
+        let maxWidth = sourceWidth
+        let width = 0
+        let openingView = true
+        let dragStart
+        let touchPan
+        let lastTap
+        let suppressClick = false
 
-      const wasFitted = width <= fitWidth + 0.5
-      const wasAtLimit = pansHorizontally() && width >= maxWidth - 0.5
-      fitWidth = nextFit
-      maxWidth = nextMax
-      if (!width || (openingView && wasFitted && mobileLayout.matches)) {
-        openMap()
-      } else if (wasAtLimit) {
-        zoomTo(maxWidth)
-      } else if (wasFitted) {
-        fit()
-      } else {
-        zoomTo(width)
-      }
-    }
+        const center = () => ({
+          x: viewport.clientWidth / 2,
+          y: viewport.clientHeight / 2,
+        })
 
-    viewport.style.aspectRatio = String(ratio)
-    updateZoomLimits()
-    new ResizeObserver(updateZoomLimits).observe(viewport)
-    mobileLayout.addEventListener('change', updateZoomLimits)
-
-    zoomIn.addEventListener('click', () => changeZoom(width * zoomStep))
-    zoomOut.addEventListener('click', () => changeZoom(width / zoomStep))
-    fitButton.addEventListener('click', fitMap)
-
-    viewport.addEventListener(
-      'wheel',
-      (event) => {
-        if (pansHorizontally() || !event.deltaY) {
-          return
+        const pointAt = (event) => {
+          const bounds = viewport.getBoundingClientRect()
+          return {
+            x: event.clientX - bounds.left,
+            y: event.clientY - bounds.top,
+          }
         }
-        event.preventDefault()
-        const factor =
-          event.deltaMode === WheelEvent.DOM_DELTA_PIXEL
-            ? Math.exp(-event.deltaY / 320)
-            : event.deltaY < 0
-              ? zoomStep
-              : 1 / zoomStep
-        changeZoom(width * factor, pointAt(event))
-      },
-      { passive: false },
-    )
 
-    viewport.addEventListener('keydown', (event) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) {
-        return
-      }
-      if (event.key === '+' || event.key === '=') {
-        changeZoom(width * zoomStep)
-      } else if (event.key === '-') {
-        changeZoom(width / zoomStep)
-      } else if (event.key === '0') {
-        fitMap()
-      } else {
-        return
-      }
-      event.preventDefault()
-    })
-
-    const beginGesture = () => {
-      suppressClick = true
-      lastTap = undefined
-      viewport.setAttribute('data-panning', '')
-      map.dispatchEvent(new Event('map-view-change'))
-    }
-
-    const beginPointerGesture = () => {
-      beginGesture()
-      for (const id of pointers.keys()) {
-        viewport.setPointerCapture(id)
-      }
-    }
-
-    const pinch = () => {
-      const [a, b] = pointers.values()
-      if (!a || !b) {
-        return
-      }
-      return {
-        span: distance(a, b),
-        midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-      }
-    }
-
-    viewport.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) {
-        return
-      }
-      if (event.pointerType !== 'touch') {
-        lastTap = undefined
-      }
-      const point = pointAt(event)
-      if (!pointers.size) {
-        dragStart = point
-        suppressClick = false
-      }
-      pointers.set(event.pointerId, point)
-      if (pointers.size === 2) {
-        beginPointerGesture()
-      }
-    })
-
-    viewport.addEventListener(
-      'pointermove',
-      (event) => {
-        const previous = pointers.get(event.pointerId)
-        if (!previous) {
-          return
-        }
-        const before = pinch()
-        const point = pointAt(event)
-        pointers.set(event.pointerId, point)
-        const after = pinch()
-        if (before && after && before.span > 0) {
-          event.stopPropagation()
-          changeZoom(
-            (width * after.span) / before.span,
-            before.midpoint,
-            after.midpoint,
+        const getFitWidth = () =>
+          Math.min(
+            viewport.clientWidth,
+            viewport.clientHeight * ratio,
+            sourceWidth,
           )
-          return
+        const getCoverWidth = () =>
+          Math.min(
+            sourceWidth,
+            Math.max(viewport.clientWidth, viewport.clientHeight * ratio),
+          )
+        // Keep horizontally panned maps within the viewport height.
+        const getMaxWidth = (fittedWidth) => {
+          if (!pansHorizontally()) return sourceWidth
+          return mobileLayout.matches
+            ? Math.min(sourceWidth, viewport.clientHeight * ratio)
+            : fittedWidth
         }
 
-        const horizontal = pansHorizontally()
-        // Single-finger horizontal drags use Touch Events independently of pointers.
-        if (horizontal && event.pointerType === 'touch') return
+        const setWidth = (requested) => {
+          width = Math.min(maxWidth, Math.max(fitWidth, requested))
+          surface.style.width = `${width}px`
+          image.sizes = `${Math.ceil(width)}px`
+          const fitted = width <= fitWidth + 0.5
+          zoomOut.disabled = fitted
+          fitButton.disabled = fitted
+          zoomIn.disabled = width >= maxWidth - 0.5
+          viewport.toggleAttribute('data-pannable', !fitted)
+          level.value = `${Math.round((width / fitWidth) * 100)}%`
+        }
 
-        const canPan =
-          viewport.scrollWidth > viewport.clientWidth ||
-          (!horizontal && viewport.scrollHeight > viewport.clientHeight)
-        if (!suppressClick && canPan && dragStart) {
-          const dx = Math.abs(point.x - dragStart.x)
-          const dy = Math.abs(point.y - dragStart.y)
-          if (horizontal ? dx > Math.max(5, dy) : Math.hypot(dx, dy) > 5) {
+        const zoomTo = (nextWidth, anchor = center(), destination = anchor) => {
+          if (!width) {
+            return
+          }
+          const horizontal = pansHorizontally()
+          const x =
+            (viewport.scrollLeft + anchor.x - surface.offsetLeft) / width
+          const y = horizontal
+            ? 0
+            : (viewport.scrollTop + anchor.y - surface.offsetTop) /
+              (width / ratio)
+          setWidth(nextWidth)
+          viewport.scrollLeft = surface.offsetLeft + x * width - destination.x
+          if (!horizontal) {
+            viewport.scrollTop =
+              surface.offsetTop + (y * width) / ratio - destination.y
+          }
+          map.dispatchEvent(new Event('map-view-change'))
+        }
+
+        const fit = () => {
+          fitWidth = getFitWidth()
+          if (!fitWidth) {
+            return
+          }
+          setWidth(fitWidth)
+          viewport.scrollLeft = 0
+          viewport.scrollTop = 0
+          map.dispatchEvent(new Event('map-view-change'))
+        }
+
+        const changeZoom = (...args) => {
+          openingView = false
+          zoomTo(...args)
+        }
+
+        const fitMap = () => {
+          openingView = false
+          fit()
+        }
+
+        const openMap = () => {
+          if (!mobileLayout.matches) {
+            fit()
+            return
+          }
+
+          const horizontal = pansHorizontally()
+          const openingWidth = Math.max(
+            maxWidth * horizontalOpeningScale,
+            (fitWidth + maxWidth) / 2,
+          )
+          setWidth(horizontal ? openingWidth : getCoverWidth())
+          viewport.scrollLeft = Math.max(
+            0,
+            (surface.offsetWidth - viewport.clientWidth) / 2,
+          )
+          if (!horizontal) {
+            viewport.scrollTop = Math.max(
+              0,
+              (surface.offsetHeight - viewport.clientHeight) / 2,
+            )
+          }
+          map.dispatchEvent(new Event('map-view-change'))
+        }
+
+        const updateZoomLimits = () => {
+          // Short touch layouts can grow with the page so the whole map remains
+          // visible vertically while there is room to zoom and pan sideways.
+          if (mobileLayout.matches && pansHorizontally()) {
+            const zoomedWidth = Math.min(
+              sourceWidth,
+              viewport.clientWidth * zoomStep,
+            )
+            const minHeight = Math.ceil(zoomedWidth / ratio)
+            viewer.style.setProperty('--map-min-height', `${minHeight}px`)
+          } else {
+            viewer.style.removeProperty('--map-min-height')
+          }
+          const nextFit = getFitWidth()
+          const nextMax = getMaxWidth(nextFit)
+          if (!nextFit || (nextFit === fitWidth && nextMax === maxWidth)) return
+
+          const wasFitted = width <= fitWidth + 0.5
+          const wasAtLimit = pansHorizontally() && width >= maxWidth - 0.5
+          fitWidth = nextFit
+          maxWidth = nextMax
+          if (!width || (openingView && wasFitted && mobileLayout.matches)) {
+            openMap()
+          } else if (wasAtLimit) {
+            zoomTo(maxWidth)
+          } else if (wasFitted) {
+            fit()
+          } else {
+            zoomTo(width)
+          }
+        }
+
+        zoomIn.addEventListener('click', () => changeZoom(width * zoomStep))
+        zoomOut.addEventListener('click', () => changeZoom(width / zoomStep))
+        fitButton.addEventListener('click', fitMap)
+
+        viewport.addEventListener(
+          'wheel',
+          (event) => {
+            if (pansHorizontally() || !event.deltaY) {
+              return
+            }
+            event.preventDefault()
+            const factor =
+              event.deltaMode === WheelEvent.DOM_DELTA_PIXEL
+                ? Math.exp(-event.deltaY / 320)
+                : event.deltaY < 0
+                  ? zoomStep
+                  : 1 / zoomStep
+            changeZoom(width * factor, pointAt(event))
+          },
+          { passive: false },
+        )
+
+        viewport.addEventListener('keydown', (event) => {
+          if (event.ctrlKey || event.metaKey || event.altKey) {
+            return
+          }
+          if (event.key === '+' || event.key === '=') {
+            changeZoom(width * zoomStep)
+          } else if (event.key === '-') {
+            changeZoom(width / zoomStep)
+          } else if (event.key === '0') {
+            fitMap()
+          } else {
+            return
+          }
+          event.preventDefault()
+        })
+
+        const beginGesture = () => {
+          suppressClick = true
+          lastTap = undefined
+          viewport.setAttribute('data-panning', '')
+          map.dispatchEvent(new Event('map-view-change'))
+        }
+
+        const beginPointerGesture = () => {
+          beginGesture()
+          for (const id of pointers.keys()) {
+            viewport.setPointerCapture(id)
+          }
+        }
+
+        const pinch = () => {
+          const [a, b] = pointers.values()
+          if (!a || !b) {
+            return
+          }
+          return {
+            span: distance(a, b),
+            midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+          }
+        }
+
+        viewport.addEventListener('pointerdown', (event) => {
+          if (event.button !== 0) {
+            return
+          }
+          if (event.pointerType !== 'touch') {
+            lastTap = undefined
+          }
+          const point = pointAt(event)
+          if (!pointers.size) {
+            dragStart = point
+            suppressClick = false
+          }
+          pointers.set(event.pointerId, point)
+          if (pointers.size === 2) {
             beginPointerGesture()
           }
-        }
-        if (suppressClick) {
-          event.stopPropagation()
-          viewport.scrollLeft += previous.x - point.x
-          if (!horizontal) viewport.scrollTop += previous.y - point.y
-        }
-      },
-      { capture: true },
-    )
+        })
 
-    viewport.addEventListener(
-      'touchstart',
-      (event) => {
-        touchPan = undefined
-        if (!pansHorizontally() || event.touches.length !== 1) return
+        viewport.addEventListener(
+          'pointermove',
+          (event) => {
+            const previous = pointers.get(event.pointerId)
+            if (!previous) {
+              return
+            }
+            const before = pinch()
+            const point = pointAt(event)
+            pointers.set(event.pointerId, point)
+            const after = pinch()
+            if (before && after && before.span > 0) {
+              event.stopPropagation()
+              changeZoom(
+                (width * after.span) / before.span,
+                before.midpoint,
+                after.midpoint,
+              )
+              return
+            }
 
-        suppressClick = false
-        if (viewport.scrollWidth > viewport.clientWidth) {
-          touchPan = {
-            start: event.touches[0],
-            scrollLeft: viewport.scrollLeft,
+            const horizontal = pansHorizontally()
+            // Single-finger horizontal drags use Touch Events independently of pointers.
+            if (horizontal && event.pointerType === 'touch') return
+
+            const canPan =
+              viewport.scrollWidth > viewport.clientWidth ||
+              (!horizontal && viewport.scrollHeight > viewport.clientHeight)
+            if (!suppressClick && canPan && dragStart) {
+              const dx = Math.abs(point.x - dragStart.x)
+              const dy = Math.abs(point.y - dragStart.y)
+              if (horizontal ? dx > Math.max(5, dy) : Math.hypot(dx, dy) > 5) {
+                beginPointerGesture()
+              }
+            }
+            if (suppressClick) {
+              event.stopPropagation()
+              viewport.scrollLeft += previous.x - point.x
+              if (!horizontal) viewport.scrollTop += previous.y - point.y
+            }
+          },
+          { capture: true },
+        )
+
+        viewport.addEventListener(
+          'touchstart',
+          (event) => {
+            touchPan = undefined
+            if (!pansHorizontally() || event.touches.length !== 1) return
+
+            suppressClick = false
+            if (viewport.scrollWidth > viewport.clientWidth) {
+              touchPan = {
+                start: event.touches[0],
+                scrollLeft: viewport.scrollLeft,
+              }
+            }
+          },
+          { passive: true },
+        )
+
+        viewport.addEventListener(
+          'touchmove',
+          (event) => {
+            if (!touchPan || event.touches.length !== 1) return
+
+            const touch = event.touches[0]
+            const dx = touch.clientX - touchPan.start.clientX
+            const dy = touch.clientY - touchPan.start.clientY
+            if (
+              !touchPan.direction &&
+              Math.max(Math.abs(dx), Math.abs(dy)) > 5
+            ) {
+              touchPan.direction =
+                Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical'
+              if (touchPan.direction === 'horizontal') beginGesture()
+            }
+            if (touchPan.direction !== 'horizontal') return
+
+            if (event.cancelable) event.preventDefault()
+            viewport.scrollLeft = touchPan.scrollLeft - dx
+          },
+          { passive: false },
+        )
+
+        const endTouchPan = () => {
+          if (touchPan && touchPan.direction === 'horizontal') {
+            viewport.removeAttribute('data-panning')
+          }
+          touchPan = undefined
+        }
+        viewport.addEventListener('touchend', endTouchPan)
+        viewport.addEventListener('touchcancel', endTouchPan)
+
+        const endPointer = (event) => {
+          const point = pointAt(event)
+          const target = event.target
+          const isRouteTarget =
+            target instanceof Element &&
+            target.closest(
+              '[data-map-route], [data-route-hit], [data-map-marker], [data-supporting-pitch]',
+            ) !== null
+          const isTap =
+            event.type === 'pointerup' &&
+            event.pointerType === 'touch' &&
+            pointers.size === 1 &&
+            !suppressClick &&
+            dragStart &&
+            distance(point, dragStart) <= 5
+
+          // Route lines and markers use the second tap to open the route table.
+          if (isTap && !isRouteTarget) {
+            const isDoubleTap =
+              lastTap &&
+              event.timeStamp - lastTap.time <= doubleTapInterval &&
+              distance(point, lastTap.point) <= doubleTapRadius
+            if (isDoubleTap) {
+              lastTap = undefined
+              suppressClick = true
+              event.preventDefault()
+              changeZoom(width * zoomStep, point)
+            } else {
+              lastTap = { point, time: event.timeStamp }
+            }
+          } else if (event.pointerType === 'touch') {
+            lastTap = undefined
+          }
+
+          pointers.delete(event.pointerId)
+          if (!pointers.size) {
+            viewport.removeAttribute('data-panning')
           }
         }
-      },
-      { passive: true },
-    )
 
-    viewport.addEventListener(
-      'touchmove',
-      (event) => {
-        if (!touchPan || event.touches.length !== 1) return
+        viewport.addEventListener('pointerup', endPointer)
+        viewport.addEventListener('pointercancel', endPointer)
+        viewport.addEventListener(
+          'scroll',
+          () => map.dispatchEvent(new Event('map-view-change')),
+          { passive: true },
+        )
+        viewport.addEventListener('pointerleave', (event) => {
+          if (
+            pointers.has(event.pointerId) &&
+            !viewport.hasPointerCapture(event.pointerId)
+          ) {
+            endPointer(event)
+          }
+        })
+        viewport.addEventListener('dragstart', (event) =>
+          event.preventDefault(),
+        )
+        viewport.addEventListener(
+          'click',
+          (event) => {
+            if (suppressClick && event.detail > 0) {
+              event.preventDefault()
+              event.stopPropagation()
+            }
+          },
+          { capture: true },
+        )
 
-        const touch = event.touches[0]
-        const dx = touch.clientX - touchPan.start.clientX
-        const dy = touch.clientY - touchPan.start.clientY
-        if (!touchPan.direction && Math.max(Math.abs(dx), Math.abs(dy)) > 5) {
-          touchPan.direction =
-            Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical'
-          if (touchPan.direction === 'horizontal') beginGesture()
-        }
-        if (touchPan.direction !== 'horizontal') return
+        viewport.style.aspectRatio = String(ratio)
+        updateZoomLimits()
+        viewer.setAttribute('data-map-initialized', '')
 
-        if (event.cancelable) event.preventDefault()
-        viewport.scrollLeft = touchPan.scrollLeft - dx
-      },
-      { passive: false },
-    )
-
-    const endTouchPan = () => {
-      if (touchPan?.direction === 'horizontal') {
-        viewport.removeAttribute('data-panning')
-      }
-      touchPan = undefined
-    }
-    viewport.addEventListener('touchend', endTouchPan)
-    viewport.addEventListener('touchcancel', endTouchPan)
-
-    const endPointer = (event: PointerEvent) => {
-      const point = pointAt(event)
-      const target = event.target
-      const isRouteTarget =
-        target instanceof Element &&
-        target.closest(
-          '[data-map-route], [data-route-hit], [data-map-marker], [data-supporting-pitch]',
-        ) !== null
-      const isTap =
-        event.type === 'pointerup' &&
-        event.pointerType === 'touch' &&
-        pointers.size === 1 &&
-        !suppressClick &&
-        dragStart &&
-        distance(point, dragStart) <= 5
-
-      // Route lines and markers use the second tap to open the route table.
-      if (isTap && !isRouteTarget) {
-        const isDoubleTap =
-          lastTap &&
-          event.timeStamp - lastTap.time <= doubleTapInterval &&
-          distance(point, lastTap.point) <= doubleTapRadius
-        if (isDoubleTap) {
-          lastTap = undefined
-          suppressClick = true
-          event.preventDefault()
-          changeZoom(width * zoomStep, point)
+        if (typeof ResizeObserver === 'function') {
+          new ResizeObserver(updateZoomLimits).observe(viewport)
         } else {
-          lastTap = { point, time: event.timeStamp }
+          window.addEventListener('resize', updateZoomLimits)
         }
-      } else if (event.pointerType === 'touch') {
-        lastTap = undefined
-      }
-
-      pointers.delete(event.pointerId)
-      if (!pointers.size) {
-        viewport.removeAttribute('data-panning')
-      }
-    }
-
-    viewport.addEventListener('pointerup', endPointer)
-    viewport.addEventListener('pointercancel', endPointer)
-    viewport.addEventListener(
-      'scroll',
-      () => map.dispatchEvent(new Event('map-view-change')),
-      { passive: true },
-    )
-    viewport.addEventListener('pointerleave', (event) => {
-      if (
-        pointers.has(event.pointerId) &&
-        !viewport.hasPointerCapture(event.pointerId)
-      ) {
-        endPointer(event)
-      }
-    })
-    viewport.addEventListener('dragstart', (event) => event.preventDefault())
-    viewport.addEventListener(
-      'click',
-      (event) => {
-        if (suppressClick && event.detail > 0) {
-          event.preventDefault()
-          event.stopPropagation()
+        if (typeof mobileLayout.addEventListener === 'function') {
+          mobileLayout.addEventListener('change', updateZoomLimits)
+        } else if (typeof mobileLayout.addListener === 'function') {
+          mobileLayout.addListener(updateZoomLimits)
         }
-      },
-      { capture: true },
-    )
-  }
+      }
+    },
+    { once: true },
+  )
 </script>
 
 <style is:inline>

@@ -153,6 +153,46 @@ test.describe('Teteven climbing guide map', () => {
       viewport: { width: 390, height: 844 },
     })
 
+    test('initializes the maps without a separate script request or resize observer', async ({
+      page,
+    }) => {
+      await page.route('**/ClimbingMapZoom*.js', (route) => route.abort())
+      await page.addInitScript(() => {
+        Object.defineProperty(window, 'ResizeObserver', { value: undefined })
+
+        const matchMedia = window.matchMedia.bind(window)
+        window.matchMedia = (query) => {
+          const media = matchMedia(query)
+          if (query === '(max-width: 47.999rem), (pointer: coarse)') {
+            Object.defineProperty(media, 'addEventListener', {
+              value: undefined,
+            })
+          }
+          return media
+        }
+      })
+
+      for (const path of [
+        '/en/climbing-guide/',
+        '/en/climbing-guide/shkolata/',
+      ]) {
+        await page.goto(path)
+        const viewer = page.locator('[data-map-zoom-viewer]')
+        const mapWidth = () =>
+          viewer
+            .locator('[data-map-surface]')
+            .evaluate((map) => map.clientWidth)
+        const level = viewer.locator('[data-map-zoom-level]')
+        await expect(level).not.toHaveText('100%')
+        const openingWidth = await mapWidth()
+
+        await viewer.getByRole('button', { name: 'Zoom in', exact: true }).tap()
+        await expect.poll(mapWidth).toBeGreaterThan(openingWidth)
+        await viewer.getByRole('button', { name: 'Fit map' }).tap()
+        await expect(level).toHaveText('100%')
+      }
+    })
+
     test('pans the guide and sector maps when touch pointer moves are lost', async ({
       page,
     }) => {
