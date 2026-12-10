@@ -55,12 +55,7 @@ const { id, text, horizontal = false } = Astro.props
     aria-label={text.mapViewport}
     aria-describedby={`${id}-zoom-help`}
     tabindex="0"
-    class:list={[
-      'map-viewport absolute inset-0 z-0 flex h-full w-full select-none flex-col bg-[#f7f7f7]',
-      horizontal === true
-        ? 'touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain'
-        : 'touch-none overflow-auto overscroll-contain',
-    ]}
+    class="map-viewport absolute inset-0 z-0 flex h-full w-full select-none flex-col bg-[#f7f7f7]"
   >
     <div data-map-surface class="m-auto w-full shrink-0">
       <slot />
@@ -137,6 +132,7 @@ const { id, text, horizontal = false } = Astro.props
     let fitWidth = 0
     let maxWidth = sourceWidth
     let width = 0
+    let openingView = true
     let dragStart: Point | undefined
     let lastTap: { point: Point; time: number } | undefined
     let suppressClick = false
@@ -210,6 +206,16 @@ const { id, text, horizontal = false } = Astro.props
       map.dispatchEvent(new Event('map-view-change'))
     }
 
+    const changeZoom = (...args: Parameters<typeof zoomTo>) => {
+      openingView = false
+      zoomTo(...args)
+    }
+
+    const fitMap = () => {
+      openingView = false
+      fit()
+    }
+
     const openMap = () => {
       if (!mobileLayout.matches) {
         fit()
@@ -256,7 +262,7 @@ const { id, text, horizontal = false } = Astro.props
       const wasAtLimit = pansHorizontally() && width >= maxWidth - 0.5
       fitWidth = nextFit
       maxWidth = nextMax
-      if (!width) {
+      if (!width || (openingView && wasFitted && mobileLayout.matches)) {
         openMap()
       } else if (wasAtLimit) {
         zoomTo(maxWidth)
@@ -272,9 +278,9 @@ const { id, text, horizontal = false } = Astro.props
     new ResizeObserver(updateZoomLimits).observe(viewport)
     mobileLayout.addEventListener('change', updateZoomLimits)
 
-    zoomIn.addEventListener('click', () => zoomTo(width * zoomStep))
-    zoomOut.addEventListener('click', () => zoomTo(width / zoomStep))
-    fitButton.addEventListener('click', fit)
+    zoomIn.addEventListener('click', () => changeZoom(width * zoomStep))
+    zoomOut.addEventListener('click', () => changeZoom(width / zoomStep))
+    fitButton.addEventListener('click', fitMap)
 
     viewport.addEventListener(
       'wheel',
@@ -289,7 +295,7 @@ const { id, text, horizontal = false } = Astro.props
             : event.deltaY < 0
               ? zoomStep
               : 1 / zoomStep
-        zoomTo(width * factor, pointAt(event))
+        changeZoom(width * factor, pointAt(event))
       },
       { passive: false },
     )
@@ -299,11 +305,11 @@ const { id, text, horizontal = false } = Astro.props
         return
       }
       if (event.key === '+' || event.key === '=') {
-        zoomTo(width * zoomStep)
+        changeZoom(width * zoomStep)
       } else if (event.key === '-') {
-        zoomTo(width / zoomStep)
+        changeZoom(width / zoomStep)
       } else if (event.key === '0') {
-        fit()
+        fitMap()
       } else {
         return
       }
@@ -362,7 +368,7 @@ const { id, text, horizontal = false } = Astro.props
         const after = pinch()
         if (before && after && before.span > 0) {
           event.stopPropagation()
-          zoomTo(
+          changeZoom(
             (width * after.span) / before.span,
             before.midpoint,
             after.midpoint,
@@ -416,7 +422,7 @@ const { id, text, horizontal = false } = Astro.props
           lastTap = undefined
           suppressClick = true
           event.preventDefault()
-          zoomTo(width * zoomStep, point)
+          changeZoom(width * zoomStep, point)
         } else {
           lastTap = { point, time: event.timeStamp }
         }
@@ -458,21 +464,37 @@ const { id, text, horizontal = false } = Astro.props
   /* Keep the fallback units and media queries intact in the build. */
   [data-map-zoom-viewer] {
     position: relative;
-    left: 50%;
-    width: 100vw;
+    margin-inline: -1.25rem;
     height: 100vh;
     height: 100dvh;
     min-height: var(--map-min-height, 0px);
-    transform: translateX(-50%);
+    overflow: hidden;
+    overflow: clip;
+  }
+
+  [data-map-zoom-viewer] .map-viewport {
+    max-width: 100%;
+    overflow: auto;
+    touch-action: none;
+    overscroll-behavior: contain;
+  }
+
+  [data-map-zoom-viewer][data-horizontal-pan]:not(
+      [data-horizontal-pan='mobile']
+    )
+    .map-viewport {
+    touch-action: pan-y;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain auto;
   }
 
   @media (min-width: 48rem) {
     [data-map-zoom-viewer] {
       position: static;
-      width: auto;
+      margin-inline: 0;
       height: auto;
       min-height: 0;
-      transform: none;
     }
 
     [data-map-zoom-viewer] .map-controls,
