@@ -153,57 +153,80 @@ test.describe('Teteven climbing guide map', () => {
       viewport: { width: 390, height: 844 },
     })
 
-    test('pans the map horizontally and scrolls the page vertically', async ({
+    test('handles swipes natively on the guide and sector maps', async ({
       page,
     }) => {
-      await page.goto('/en/climbing-guide/')
-      const viewport = page.locator('#teteven-map-zoom [data-map-viewport]')
-      await viewport.evaluate((view) => view.scrollIntoView({ block: 'start' }))
-      const box = await viewport.boundingBox()
-      if (!box) throw new Error('Map viewport is not visible')
+      await page.addInitScript(() => {
+        window.addEventListener(
+          'pointermove',
+          (event) => {
+            if (event.pointerType === 'touch') event.stopImmediatePropagation()
+          },
+          { capture: true },
+        )
+      })
 
-      const x = box.x + box.width / 2
-      const y = box.y + box.height / 2
-      const session = await page.context().newCDPSession(page)
-      const swipe = async (dx: number, dy: number) => {
-        await session.send('Input.dispatchTouchEvent', {
-          type: 'touchStart',
-          touchPoints: [{ x, y }],
-        })
-        for (let step = 1; step <= 6; step++) {
+      for (const path of [
+        '/en/climbing-guide/',
+        '/en/climbing-guide/shkolata/',
+      ]) {
+        await page.goto(path)
+        const viewport = page.locator('[data-map-viewport]')
+        await viewport.evaluate((view) =>
+          view.scrollIntoView({ block: 'start' }),
+        )
+        const box = await viewport.boundingBox()
+        if (!box) throw new Error('Map viewport is not visible')
+
+        const session = await page.context().newCDPSession(page)
+        const x = box.x + box.width / 2
+        const y = box.y + box.height / 2
+        const swipe = async (dx: number, dy: number) => {
           await session.send('Input.dispatchTouchEvent', {
-            type: 'touchMove',
-            touchPoints: [{ x: x + (dx * step) / 6, y: y + (dy * step) / 6 }],
+            type: 'touchStart',
+            touchPoints: [{ x, y }],
+          })
+          for (let step = 1; step <= 6; step++) {
+            await session.send('Input.dispatchTouchEvent', {
+              type: 'touchMove',
+              touchPoints: [{ x: x + (dx * step) / 6, y: y + (dy * step) / 6 }],
+            })
+          }
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchEnd',
+            touchPoints: [],
           })
         }
-        await session.send('Input.dispatchTouchEvent', {
-          type: 'touchEnd',
-          touchPoints: [],
-        })
+        const position = () =>
+          viewport.evaluate((view) => ({
+            pageY: window.scrollY,
+            mapX: view.scrollLeft,
+            mapY: view.scrollTop,
+          }))
+
+        const initial = await position()
+        await swipe(-100, 0)
+        await expect
+          .poll(async () => (await position()).mapX)
+          .toBeGreaterThan(initial.mapX)
+        const leftSwipe = await position()
+        await swipe(80, 0)
+        await expect
+          .poll(async () => (await position()).mapX)
+          .toBeLessThan(leftSwipe.mapX)
+        const panned = await position()
+        expect(panned.pageY).toBe(initial.pageY)
+        expect(panned.mapY).toBe(0)
+
+        await swipe(0, -150)
+        await expect
+          .poll(async () => (await position()).pageY)
+          .toBeGreaterThan(panned.pageY)
+        const scrolled = await position()
+        expect(scrolled.mapX).toBe(panned.mapX)
+        expect(scrolled.mapY).toBe(0)
+        await session.detach()
       }
-      const position = () =>
-        viewport.evaluate((view) => ({
-          pageY: window.scrollY,
-          mapX: view.scrollLeft,
-          mapY: view.scrollTop,
-        }))
-
-      const initial = await position()
-      await swipe(-120, 0)
-      await expect
-        .poll(async () => (await position()).mapX)
-        .toBeGreaterThan(initial.mapX)
-      const panned = await position()
-      expect(panned.pageY).toBe(initial.pageY)
-      expect(panned.mapY).toBe(0)
-
-      await swipe(0, -150)
-      await expect
-        .poll(async () => (await position()).pageY)
-        .toBeGreaterThan(panned.pageY)
-      const scrolled = await position()
-      expect(scrolled.mapX).toBe(panned.mapX)
-      expect(scrolled.mapY).toBe(0)
     })
 
     test('opens the guide and a sector zoomed in on a wide touch viewport', async ({
@@ -221,7 +244,7 @@ test.describe('Teteven climbing guide map', () => {
         await expect(viewer.locator('[data-map-zoom-level]')).not.toHaveText(
           '100%',
         )
-        await expect(viewport).toHaveCSS('touch-action', 'pan-y')
+        await expect(viewport).toHaveCSS('touch-action', 'pan-x pan-y')
         await expect
           .poll(() =>
             viewport.evaluate((view) => view.scrollWidth - view.clientWidth),
