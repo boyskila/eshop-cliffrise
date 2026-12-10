@@ -16,6 +16,7 @@ import {
 export const climbingSectors = [
   {
     id: 'zaslona',
+    initialZoom: 1.5,
     routeData: ZASLONA_ROUTES,
     artwork: {
       image: zaslonaMap,

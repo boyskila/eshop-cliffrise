@@ -9,6 +9,7 @@ interface Props {
   areaId: string
   name: string
   text: Translations['climbingAreasPage']
+  initialZoom?: number
   alt: string
   routesCaption: string
   artwork: {
@@ -26,8 +27,16 @@ interface Props {
   }[]
 }
 
-const { areaId, name, text, alt, routesCaption, artwork, routeData } =
-  Astro.props
+const {
+  areaId,
+  name,
+  text,
+  initialZoom,
+  alt,
+  routesCaption,
+  artwork,
+  routeData,
+} = Astro.props
 const gradeOptions = (grade: string) =>
   grade.split('/').map((part) => part.trim().replace(/\?$/, ''))
 const grades = [
@@ -64,7 +73,7 @@ const showLength = routes.some((route) => route.length !== null)
     maximumLabel={text.maximumGrade}
   />
   <div class="pt-4">
-    <ClimbingMapZoom id={`${areaId}-map-zoom`} {text} horizontal>
+    <ClimbingMapZoom id={`${areaId}-map-zoom`} {text} {initialZoom} horizontal>
       <ClimbingAreaMap
         {text}
         {artwork}
