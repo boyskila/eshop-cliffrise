@@ -377,6 +377,9 @@ const { id, text, horizontal = false } = Astro.props
         }
 
         const horizontal = pansHorizontally()
+        // Let the browser pan its horizontal scroller on a single-finger swipe.
+        if (horizontal && event.pointerType === 'touch') return
+
         const canPan =
           viewport.scrollWidth > viewport.clientWidth ||
           (!horizontal && viewport.scrollHeight > viewport.clientHeight)
@@ -438,6 +441,11 @@ const { id, text, horizontal = false } = Astro.props
 
     viewport.addEventListener('pointerup', endPointer)
     viewport.addEventListener('pointercancel', endPointer)
+    viewport.addEventListener(
+      'scroll',
+      () => map.dispatchEvent(new Event('map-view-change')),
+      { passive: true },
+    )
     viewport.addEventListener('pointerleave', (event) => {
       if (
         pointers.has(event.pointerId) &&
@@ -483,7 +491,8 @@ const { id, text, horizontal = false } = Astro.props
       [data-horizontal-pan='mobile']
     )
     .map-viewport {
-    touch-action: pan-y;
+    touch-action: manipulation;
+    touch-action: pan-x pan-y;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior: contain auto;
@@ -519,7 +528,8 @@ const { id, text, horizontal = false } = Astro.props
 
   @media (max-width: 47.999rem), (pointer: coarse) {
     [data-map-zoom-viewer][data-horizontal-pan='mobile'] .map-viewport {
-      touch-action: pan-y;
+      touch-action: manipulation;
+      touch-action: pan-x pan-y;
       overflow-x: auto;
       overflow-y: hidden;
       overscroll-behavior: contain auto;
