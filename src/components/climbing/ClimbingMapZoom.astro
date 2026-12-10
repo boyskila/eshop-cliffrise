@@ -9,11 +9,15 @@ interface Props {
 const { id, text } = Astro.props
 ---
 
-<div id={id} data-map-zoom-viewer>
+<div
+  id={id}
+  data-map-zoom-viewer
+  class="relative left-1/2 flex h-dvh w-screen -translate-x-1/2 flex-col md:static md:h-auto md:w-auto md:translate-x-0"
+>
   <div
     role="group"
     aria-label={text.mapZoomControls}
-    class="mb-2 flex items-center gap-1"
+    class="absolute left-2 top-2 z-20 mb-0 flex items-center gap-1 rounded bg-white/90 p-1 shadow md:static md:mb-2 md:rounded-none md:bg-transparent md:p-0 md:shadow-none"
   >
     <button
       type="button"
@@ -49,13 +53,16 @@ const { id, text } = Astro.props
     aria-label={text.mapViewport}
     aria-describedby={`${id}-zoom-help`}
     tabindex="0"
-    class="map-viewport relative flex h-auto max-h-[80dvh] w-full touch-none select-none flex-col overflow-auto overscroll-contain bg-[#f7f7f7]"
+    class="map-viewport absolute inset-0 z-0 flex h-full max-h-none w-full touch-none select-none flex-col overflow-auto overscroll-contain bg-[#f7f7f7] md:relative md:inset-auto md:z-auto md:h-auto md:max-h-[80dvh] md:w-full"
   >
     <div data-map-surface class="m-auto w-full shrink-0">
       <slot />
     </div>
   </div>
-  <p id={`${id}-zoom-help`} class="mt-2 text-xs text-neutral-600">
+  <p
+    id={`${id}-zoom-help`}
+    class="absolute bottom-2 left-2 z-20 m-0 max-w-[calc(100%-1rem)] rounded bg-white/90 px-2 py-1 text-xs text-neutral-600 md:static md:mt-2 md:max-w-none md:rounded-none md:bg-transparent md:p-0"
+  >
     {text.mapZoomHelp}
   </p>
 </div>
@@ -118,6 +125,11 @@ const { id, text } = Astro.props
 
     const getFitWidth = () =>
       Math.min(viewport.clientWidth, viewport.clientHeight * ratio, sourceWidth)
+    const getCoverWidth = () =>
+      Math.min(
+        sourceWidth,
+        Math.max(viewport.clientWidth, viewport.clientHeight * ratio),
+      )
 
     const setWidth = (requested: number) => {
       width = Math.min(sourceWidth, Math.max(fitWidth, requested))
@@ -161,7 +173,21 @@ const { id, text } = Astro.props
 
     // Keep the viewport at its fitted height while the image grows inside it.
     viewport.style.aspectRatio = String(ratio)
-    fit()
+    fitWidth = getFitWidth()
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      setWidth(getCoverWidth())
+      viewport.scrollLeft = Math.max(
+        0,
+        (surface.offsetWidth - viewport.clientWidth) / 2,
+      )
+      viewport.scrollTop = Math.max(
+        0,
+        (surface.offsetHeight - viewport.clientHeight) / 2,
+      )
+      map.dispatchEvent(new Event('map-view-change'))
+    } else {
+      fit()
+    }
 
     zoomIn.addEventListener('click', () => zoomTo(width * zoomStep))
     zoomOut.addEventListener('click', () => zoomTo(width / zoomStep))
