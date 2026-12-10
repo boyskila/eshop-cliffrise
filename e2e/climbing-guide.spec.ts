@@ -260,9 +260,10 @@ test.describe('Teteven climbing guide map', () => {
         throw new Error('Mobile map viewer is not visible')
       }
 
-      expect(viewerBox.width).toBeCloseTo(390, 0)
+      const pageWidth = await page.evaluate(() => document.body.clientWidth)
+      expect(viewerBox.width).toBeCloseTo(pageWidth, 0)
       expect(viewerBox.height).toBeCloseTo(844, 0)
-      expect(viewportBox.width).toBeCloseTo(390, 0)
+      expect(viewportBox.width).toBeCloseTo(pageWidth, 0)
       expect(viewportBox.height).toBeCloseTo(844, 0)
       expect(imageBox.width).toBeGreaterThan(viewportBox.width)
       expect(imageBox.height).toBeCloseTo(viewportBox.height * 0.9, 0)

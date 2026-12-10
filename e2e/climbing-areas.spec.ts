@@ -501,14 +501,15 @@ test.describe('Climbing areas page', () => {
       .toBe(2200)
 
     await fit.click()
-    await expect.poll(width).toBe(390)
+    const fitWidth = await viewport.evaluate((view) => view.clientWidth)
+    await expect.poll(width).toBe(fitWidth)
     await expect(zoomOut).toBeDisabled()
     await expect
       .poll(() => viewport.evaluate((view) => view.scrollLeft))
       .toBe(0)
 
     await zoomIn.click()
-    await expect.poll(width).toBeGreaterThan(390)
+    await expect.poll(width).toBeGreaterThan(fitWidth)
   })
 
   const newTopos = [
@@ -580,6 +581,83 @@ test.describe('Climbing areas page', () => {
       await expect(row).toBeFocused()
     })
   }
+
+  test('keeps the School topo painted and within the page on mobile', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.addInitScript(() => {
+      const matchMedia = window.matchMedia.bind(window)
+      window.matchMedia = (query) => {
+        const media = matchMedia(query)
+        if (!query.includes('(pointer: coarse)')) return media
+
+        const matches = media.matches
+        let layoutReady = false
+        Object.defineProperty(media, 'matches', {
+          get: () => layoutReady && matches,
+        })
+        window.addEventListener(
+          'map-layout-ready',
+          () => {
+            layoutReady = true
+            media.dispatchEvent(new Event('change'))
+          },
+          { once: true },
+        )
+        return media
+      }
+    })
+    await page.goto('/en/climbing-guide/shkolata/')
+
+    const viewer = page.locator('#shkolata-map-zoom')
+    const level = viewer.locator('[data-map-zoom-level]')
+    await expect(viewer.locator('[data-map-surface]')).toHaveAttribute(
+      'style',
+      /width:/,
+    )
+    await expect(level).toHaveText('100%')
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('map-layout-ready')),
+    )
+    await expect(level).not.toHaveText('100%')
+
+    const viewport = viewer.locator('[data-map-viewport]')
+    await expect
+      .poll(() =>
+        viewport.evaluate((view) => ({
+          mapOverflowsHorizontally: view.scrollWidth > view.clientWidth,
+          mapOverflowsVertically: view.scrollHeight > view.clientHeight,
+          pageOverflowsHorizontally:
+            document.documentElement.scrollWidth >
+            document.documentElement.clientWidth,
+        })),
+      )
+      .toEqual({
+        mapOverflowsHorizontally: true,
+        mapOverflowsVertically: false,
+        pageOverflowsHorizontally: false,
+      })
+
+    const source = await page.request.get(
+      '/assets/climbing-areas/routes/shkolata.svg',
+    )
+    await expect(source).toBeOK()
+    const routePaint = await page.evaluate(
+      (svg) => {
+        const artwork = new DOMParser().parseFromString(svg, 'image/svg+xml')
+        return [...artwork.querySelectorAll('g[id^="route-"]')].map((route) => [
+          route.getAttribute('fill'),
+          route.getAttribute('stroke'),
+          route.getAttribute('stroke-width'),
+        ])
+      },
+      await source.text(),
+    )
+    expect(routePaint).toEqual(
+      Array.from({ length: 7 }, () => ['none', '#d91c5c', '2']),
+    )
+  })
 
   test('matches the School route with a split grade at either grade', async ({
     page,
