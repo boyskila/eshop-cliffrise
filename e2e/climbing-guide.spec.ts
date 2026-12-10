@@ -153,10 +153,7 @@ test.describe('Teteven climbing guide map', () => {
       viewport: { width: 390, height: 844 },
     })
 
-    test('initializes the maps without a separate script request or resize observer', async ({
-      page,
-    }) => {
-      await page.route('**/ClimbingMapZoom*.js', (route) => route.abort())
+    test('initializes the maps without ResizeObserver', async ({ page }) => {
       await page.addInitScript(() => {
         Object.defineProperty(window, 'ResizeObserver', { value: undefined })
 
@@ -190,6 +187,65 @@ test.describe('Teteven climbing guide map', () => {
         await expect.poll(mapWidth).toBeGreaterThan(openingWidth)
         await viewer.getByRole('button', { name: 'Fit map' }).tap()
         await expect(level).toHaveText('100%')
+      }
+    })
+
+    test('pinches to zoom the guide and sector maps and enables zoom out', async ({
+      page,
+    }) => {
+      for (const path of [
+        '/en/climbing-guide/',
+        '/en/climbing-guide/shkolata/',
+      ]) {
+        await page.goto(path)
+        const viewer = page.locator('[data-map-zoom-viewer]')
+        const viewport = viewer.locator('[data-map-viewport]')
+        const image = viewer.locator('[data-map-surface] img')
+        const zoomIn = viewer.getByRole('button', { name: 'Zoom in' })
+        const zoomOut = viewer.getByRole('button', { name: 'Zoom out' })
+        const imageWidth = () =>
+          image.evaluate((mapImage) => mapImage.getBoundingClientRect().width)
+
+        await expect(zoomOut).toBeEnabled()
+        const openingWidth = await imageWidth()
+        await zoomIn.tap()
+        await expect.poll(imageWidth).toBeGreaterThan(openingWidth)
+        const zoomedInWidth = await imageWidth()
+        await zoomOut.tap()
+        await expect.poll(imageWidth).toBeLessThan(zoomedInWidth)
+        await viewer.getByRole('button', { name: 'Fit map' }).tap()
+        await expect(zoomOut).toBeDisabled()
+        const fitWidth = await imageWidth()
+        await viewport.scrollIntoViewIfNeeded()
+        const bounds = await viewport.boundingBox()
+        if (!bounds) throw new Error('Map viewport is not visible')
+
+        const centerX = bounds.x + bounds.width / 2
+        const centerY = bounds.y + bounds.height / 2
+        const touchPoints = (radius: number) => [
+          { x: centerX - radius, y: centerY, id: 1 },
+          { x: centerX + radius, y: centerY, id: 2 },
+        ]
+        const session = await page.context().newCDPSession(page)
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: touchPoints(30),
+        })
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: touchPoints(70),
+        })
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        })
+        await session.detach()
+
+        await expect.poll(imageWidth).toBeGreaterThan(fitWidth)
+        await expect(zoomOut).toBeEnabled()
+        const pinchedWidth = await imageWidth()
+        await zoomOut.tap()
+        await expect.poll(imageWidth).toBeLessThan(pinchedWidth)
       }
     })
 

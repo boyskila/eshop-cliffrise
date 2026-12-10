@@ -5,15 +5,17 @@ interface Props {
   id: string
   text: Translations['climbingAreasPage']
   horizontal?: boolean | 'mobile'
+  initialZoom?: number
 }
 
-const { id, text, horizontal = false } = Astro.props
+const { id, text, horizontal = false, initialZoom } = Astro.props
 ---
 
 <div
   id={id}
   data-map-zoom-viewer
   data-horizontal-pan={horizontal || undefined}
+  data-initial-zoom={initialZoom}
   class="flex flex-col"
 >
   <div
@@ -83,34 +85,47 @@ const { id, text, horizontal = false } = Astro.props
   </p>
 </div>
 
-<script is:inline>
-  // Keep the map usable when a cached page cannot load its bundled scripts.
+<script>
+  import { Gesture } from '@use-gesture/vanilla'
+
+  type Point = { x: number; y: number }
+  type ZoomTo = (nextWidth: number, anchor?: Point, destination?: Point) => void
+
   document.addEventListener(
     'DOMContentLoaded',
     () => {
       const zoomStep = 1.25
-      const horizontalOpeningScale = 0.9
       const doubleTapInterval = 300
       const doubleTapRadius = 32
-      const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+      const distance = (first: Point, second: Point) =>
+        Math.hypot(first.x - second.x, first.y - second.y)
 
-      for (const viewer of document.querySelectorAll(
+      for (const viewer of document.querySelectorAll<HTMLElement>(
         '[data-map-zoom-viewer]',
       )) {
         if (viewer.hasAttribute('data-map-initialized')) continue
 
-        const viewport = viewer.querySelector('[data-map-viewport]')
-        const surface = viewer.querySelector('[data-map-surface]')
+        const viewport = viewer.querySelector<HTMLElement>(
+          '[data-map-viewport]',
+        )
+        const surface = viewer.querySelector<HTMLElement>('[data-map-surface]')
         if (!viewport || !surface) continue
 
-        const map = surface.querySelector(
+        const map = surface.querySelector<SVGElement | HTMLElement>(
           '[data-climbing-map], [data-guide-map]',
         )
-        const image = surface.querySelector('img')
-        const zoomOut = viewer.querySelector('[data-map-zoom-out]')
-        const zoomIn = viewer.querySelector('[data-map-zoom-in]')
-        const fitButton = viewer.querySelector('[data-map-zoom-fit]')
-        const level = viewer.querySelector('[data-map-zoom-level]')
+        const image = surface.querySelector<HTMLImageElement>('img')
+        const zoomOut = viewer.querySelector<HTMLButtonElement>(
+          '[data-map-zoom-out]',
+        )
+        const zoomIn =
+          viewer.querySelector<HTMLButtonElement>('[data-map-zoom-in]')
+        const fitButton = viewer.querySelector<HTMLButtonElement>(
+          '[data-map-zoom-fit]',
+        )
+        const level = viewer.querySelector<HTMLOutputElement>(
+          '[data-map-zoom-level]',
+        )
         if (!map || !image || !zoomOut || !zoomIn || !fitButton || !level)
           continue
 
@@ -119,17 +134,18 @@ const { id, text, horizontal = false } = Astro.props
         const mobileLayout = window.matchMedia(
           '(max-width: 47.999rem), (pointer: coarse)',
         )
+        const wideLayout = window.matchMedia('(min-width: 48rem)')
         const panMode = viewer.getAttribute('data-horizontal-pan')
+        const configuredInitialZoom = viewer.dataset.initialZoom
         const pansHorizontally = () =>
           panMode !== null && (panMode !== 'mobile' || mobileLayout.matches)
-        const pointers = new Map()
         let fitWidth = 0
         let maxWidth = sourceWidth
         let width = 0
         let openingView = true
-        let dragStart
-        let touchPan
-        let lastTap
+        let pinchStartWidth = 0
+        let pinchStartScale = 1
+        let lastTap: { point: Point; time: number } | undefined
         let suppressClick = false
 
         const center = () => ({
@@ -137,12 +153,18 @@ const { id, text, horizontal = false } = Astro.props
           y: viewport.clientHeight / 2,
         })
 
-        const pointAt = (event) => {
+        const pointAt = (
+          event: Pick<MouseEvent, 'clientX' | 'clientY'>,
+        ): Point => {
           const bounds = viewport.getBoundingClientRect()
           return {
             x: event.clientX - bounds.left,
             y: event.clientY - bounds.top,
           }
+        }
+        const pointAtCoordinates = (x: number, y: number): Point => {
+          const bounds = viewport.getBoundingClientRect()
+          return { x: x - bounds.left, y: y - bounds.top }
         }
 
         const getFitWidth = () =>
@@ -157,14 +179,18 @@ const { id, text, horizontal = false } = Astro.props
             Math.max(viewport.clientWidth, viewport.clientHeight * ratio),
           )
         // Keep horizontally panned maps within the viewport height.
-        const getMaxWidth = (fittedWidth) => {
+        const getMaxWidth = (fittedWidth: number) => {
           if (!pansHorizontally()) return sourceWidth
-          return mobileLayout.matches
-            ? Math.min(sourceWidth, viewport.clientHeight * ratio)
-            : fittedWidth
+          if (
+            !mobileLayout.matches &&
+            !(wideLayout.matches && configuredInitialZoom !== undefined)
+          ) {
+            return fittedWidth
+          }
+          return Math.min(sourceWidth, viewport.clientHeight * ratio)
         }
 
-        const setWidth = (requested) => {
+        const setWidth = (requested: number) => {
           width = Math.min(maxWidth, Math.max(fitWidth, requested))
           surface.style.width = `${width}px`
           image.sizes = `${Math.ceil(width)}px`
@@ -176,7 +202,11 @@ const { id, text, horizontal = false } = Astro.props
           level.value = `${Math.round((width / fitWidth) * 100)}%`
         }
 
-        const zoomTo = (nextWidth, anchor = center(), destination = anchor) => {
+        const zoomTo: ZoomTo = (
+          nextWidth,
+          anchor = center(),
+          destination = anchor,
+        ) => {
           if (!width) {
             return
           }
@@ -207,9 +237,9 @@ const { id, text, horizontal = false } = Astro.props
           map.dispatchEvent(new Event('map-view-change'))
         }
 
-        const changeZoom = (...args) => {
+        const changeZoom: ZoomTo = (nextWidth, anchor, destination) => {
           openingView = false
-          zoomTo(...args)
+          zoomTo(nextWidth, anchor, destination)
         }
 
         const fitMap = () => {
@@ -218,16 +248,19 @@ const { id, text, horizontal = false } = Astro.props
         }
 
         const openMap = () => {
-          if (!mobileLayout.matches) {
+          const usesWideInitialZoom =
+            wideLayout.matches &&
+            configuredInitialZoom !== undefined &&
+            pansHorizontally()
+          if (!mobileLayout.matches && !usesWideInitialZoom) {
             fit()
             return
           }
 
           const horizontal = pansHorizontally()
-          const openingWidth = Math.max(
-            maxWidth * horizontalOpeningScale,
-            (fitWidth + maxWidth) / 2,
-          )
+          const openingWidth = usesWideInitialZoom
+            ? Math.min(maxWidth, fitWidth * Number(configuredInitialZoom))
+            : Math.max(maxWidth * 0.9, (fitWidth + maxWidth) / 2)
           setWidth(horizontal ? openingWidth : getCoverWidth())
           viewport.scrollLeft = Math.max(
             0,
@@ -319,137 +352,58 @@ const { id, text, horizontal = false } = Astro.props
           map.dispatchEvent(new Event('map-view-change'))
         }
 
-        const beginPointerGesture = () => {
-          beginGesture()
-          for (const id of pointers.keys()) {
-            viewport.setPointerCapture(id)
-          }
-        }
-
-        const pinch = () => {
-          const [a, b] = pointers.values()
-          if (!a || !b) {
-            return
-          }
-          return {
-            span: distance(a, b),
-            midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-          }
-        }
+        new Gesture(
+          viewport,
+          {
+            onDrag: ({ active, delta: [deltaX, deltaY], first, last }) => {
+              if (first) beginGesture()
+              if (active) {
+                viewport.scrollLeft -= deltaX
+                if (!pansHorizontally()) viewport.scrollTop -= deltaY
+              }
+              if (last) viewport.removeAttribute('data-panning')
+            },
+            onPinch: ({ first, last, offset: [scale], origin: [x, y] }) => {
+              if (first) {
+                pinchStartWidth = width
+                pinchStartScale = scale
+                beginGesture()
+              }
+              if (!last) {
+                changeZoom(
+                  (pinchStartWidth * scale) / pinchStartScale,
+                  pointAtCoordinates(x, y),
+                )
+              } else {
+                viewport.removeAttribute('data-panning')
+              }
+            },
+          },
+          {
+            drag: {
+              axis: pansHorizontally() ? 'x' : undefined,
+              filterTaps: true,
+              threshold: 5,
+              pointer: { touch: true },
+            },
+            pinch: {
+              eventOptions: { passive: false },
+              modifierKey: null,
+              pinchOnWheel: false,
+              pointer: { touch: true },
+              preventDefault: true,
+            },
+          },
+        )
 
         viewport.addEventListener('pointerdown', (event) => {
-          if (event.button !== 0) {
-            return
-          }
-          if (event.pointerType !== 'touch') {
-            lastTap = undefined
-          }
-          const point = pointAt(event)
-          if (!pointers.size) {
-            dragStart = point
-            suppressClick = false
-          }
-          pointers.set(event.pointerId, point)
-          if (pointers.size === 2) {
-            beginPointerGesture()
-          }
+          if (event.button !== 0) return
+          if (event.pointerType !== 'touch') lastTap = undefined
+          if (event.isPrimary) suppressClick = false
         })
+        viewport.addEventListener('pointerup', (event) => {
+          if (event.pointerType !== 'touch') return
 
-        viewport.addEventListener(
-          'pointermove',
-          (event) => {
-            const previous = pointers.get(event.pointerId)
-            if (!previous) {
-              return
-            }
-            const before = pinch()
-            const point = pointAt(event)
-            pointers.set(event.pointerId, point)
-            const after = pinch()
-            if (before && after && before.span > 0) {
-              event.stopPropagation()
-              changeZoom(
-                (width * after.span) / before.span,
-                before.midpoint,
-                after.midpoint,
-              )
-              return
-            }
-
-            const horizontal = pansHorizontally()
-            // Single-finger horizontal drags use Touch Events independently of pointers.
-            if (horizontal && event.pointerType === 'touch') return
-
-            const canPan =
-              viewport.scrollWidth > viewport.clientWidth ||
-              (!horizontal && viewport.scrollHeight > viewport.clientHeight)
-            if (!suppressClick && canPan && dragStart) {
-              const dx = Math.abs(point.x - dragStart.x)
-              const dy = Math.abs(point.y - dragStart.y)
-              if (horizontal ? dx > Math.max(5, dy) : Math.hypot(dx, dy) > 5) {
-                beginPointerGesture()
-              }
-            }
-            if (suppressClick) {
-              event.stopPropagation()
-              viewport.scrollLeft += previous.x - point.x
-              if (!horizontal) viewport.scrollTop += previous.y - point.y
-            }
-          },
-          { capture: true },
-        )
-
-        viewport.addEventListener(
-          'touchstart',
-          (event) => {
-            touchPan = undefined
-            if (!pansHorizontally() || event.touches.length !== 1) return
-
-            suppressClick = false
-            if (viewport.scrollWidth > viewport.clientWidth) {
-              touchPan = {
-                start: event.touches[0],
-                scrollLeft: viewport.scrollLeft,
-              }
-            }
-          },
-          { passive: true },
-        )
-
-        viewport.addEventListener(
-          'touchmove',
-          (event) => {
-            if (!touchPan || event.touches.length !== 1) return
-
-            const touch = event.touches[0]
-            const dx = touch.clientX - touchPan.start.clientX
-            const dy = touch.clientY - touchPan.start.clientY
-            if (
-              !touchPan.direction &&
-              Math.max(Math.abs(dx), Math.abs(dy)) > 5
-            ) {
-              touchPan.direction =
-                Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical'
-              if (touchPan.direction === 'horizontal') beginGesture()
-            }
-            if (touchPan.direction !== 'horizontal') return
-
-            if (event.cancelable) event.preventDefault()
-            viewport.scrollLeft = touchPan.scrollLeft - dx
-          },
-          { passive: false },
-        )
-
-        const endTouchPan = () => {
-          if (touchPan && touchPan.direction === 'horizontal') {
-            viewport.removeAttribute('data-panning')
-          }
-          touchPan = undefined
-        }
-        viewport.addEventListener('touchend', endTouchPan)
-        viewport.addEventListener('touchcancel', endTouchPan)
-
-        const endPointer = (event) => {
           const point = pointAt(event)
           const target = event.target
           const isRouteTarget =
@@ -457,16 +411,7 @@ const { id, text, horizontal = false } = Astro.props
             target.closest(
               '[data-map-route], [data-route-hit], [data-map-marker], [data-supporting-pitch]',
             ) !== null
-          const isTap =
-            event.type === 'pointerup' &&
-            event.pointerType === 'touch' &&
-            pointers.size === 1 &&
-            !suppressClick &&
-            dragStart &&
-            distance(point, dragStart) <= 5
-
-          // Route lines and markers use the second tap to open the route table.
-          if (isTap && !isRouteTarget) {
+          if (!suppressClick && !isRouteTarget) {
             const isDoubleTap =
               lastTap &&
               event.timeStamp - lastTap.time <= doubleTapInterval &&
@@ -479,31 +424,18 @@ const { id, text, horizontal = false } = Astro.props
             } else {
               lastTap = { point, time: event.timeStamp }
             }
-          } else if (event.pointerType === 'touch') {
+          } else {
             lastTap = undefined
           }
-
-          pointers.delete(event.pointerId)
-          if (!pointers.size) {
-            viewport.removeAttribute('data-panning')
-          }
-        }
-
-        viewport.addEventListener('pointerup', endPointer)
-        viewport.addEventListener('pointercancel', endPointer)
+        })
+        viewport.addEventListener('pointercancel', () => {
+          lastTap = undefined
+        })
         viewport.addEventListener(
           'scroll',
           () => map.dispatchEvent(new Event('map-view-change')),
           { passive: true },
         )
-        viewport.addEventListener('pointerleave', (event) => {
-          if (
-            pointers.has(event.pointerId) &&
-            !viewport.hasPointerCapture(event.pointerId)
-          ) {
-            endPointer(event)
-          }
-        })
         viewport.addEventListener('dragstart', (event) =>
           event.preventDefault(),
         )
@@ -589,6 +521,14 @@ const { id, text, horizontal = false } = Astro.props
       max-height: 80vh;
       max-height: 80dvh;
       min-height: var(--map-min-height, 0px);
+    }
+
+    [data-map-zoom-viewer][data-initial-zoom][data-horizontal-pan]:not(
+        [data-horizontal-pan='mobile']
+      )
+      .map-viewport {
+      height: 80vh;
+      height: 80dvh;
     }
   }
 

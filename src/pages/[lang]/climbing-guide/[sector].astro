@@ -27,6 +27,7 @@ const lang = getLang(Astro.params)
 const { climbingAreasPage, seo } = getTranslations(Astro.params)
 const { name, description } = climbingAreasPage.areas[sector.id]
 const localize = (pattern: string) => pattern.replace('{area}', name)
+const initialZoom = sector.id === 'zaslona' ? sector.initialZoom : undefined
 ---
 
 <MainLayout
@@ -52,6 +53,7 @@ const localize = (pattern: string) => pattern.replace('{area}', name)
       areaId={sector.id}
       {name}
       text={climbingAreasPage}
+      {initialZoom}
       alt={localize(climbingAreasPage.areaMapAlt)}
       routesCaption={localize(climbingAreasPage.areaRoutesCaption)}
       routeData={sector.routeData}

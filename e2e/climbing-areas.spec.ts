@@ -448,6 +448,23 @@ test.describe('Climbing areas page', () => {
     await expect(level).toHaveText('100%')
   })
 
+  test('uses the configured initial zoom on wider screens', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/en/climbing-guide/zaslona/')
+
+    const zoom = page.locator('#zaslona-map-zoom')
+    const image = zoom.locator('[data-climbing-map] img')
+    const imageWidth = () =>
+      image.evaluate((img) => img.getBoundingClientRect().width)
+    await expect.poll(imageWidth).toBeGreaterThan(0)
+    const initialWidth = await imageWidth()
+
+    await zoom.getByRole('button', { name: 'Fit map' }).click()
+    await expect.poll(imageWidth).toBeLessThan(initialWidth)
+  })
+
   test('opens below the zoom cap and pans only left and right', async ({
     page,
   }) => {
@@ -810,10 +827,20 @@ test.describe('Climbing areas page', () => {
       await page.goto('/en/climbing-guide/zaslona/')
       const zoom = page.locator('#zaslona-map-zoom')
       const viewport = zoom.getByRole('region', { name: 'Climbing map viewer' })
+      const zoomIn = zoom.getByRole('button', { name: 'Zoom in' })
+      const zoomOut = zoom.getByRole('button', { name: 'Zoom out' })
       const image = zoom.locator('[data-climbing-map] img')
       const imageWidth = () =>
         image.evaluate((img) => img.getBoundingClientRect().width)
+      await expect(zoomOut).toBeEnabled()
+      const openingWidth = await imageWidth()
+      await zoomIn.tap()
+      await expect.poll(imageWidth).toBeGreaterThan(openingWidth)
+      const zoomedInWidth = await imageWidth()
+      await zoomOut.tap()
+      await expect.poll(imageWidth).toBeLessThan(zoomedInWidth)
       await zoom.getByRole('button', { name: 'Fit map' }).tap()
+      await expect(zoomOut).toBeDisabled()
       const fitWidth = await imageWidth()
       await viewport.scrollIntoViewIfNeeded()
       const box = await viewport.boundingBox()
@@ -839,6 +866,10 @@ test.describe('Climbing areas page', () => {
       })
 
       await expect.poll(imageWidth).toBeGreaterThan(fitWidth)
+      await expect(zoomOut).toBeEnabled()
+      const pinchedWidth = await imageWidth()
+      await zoomOut.tap()
+      await expect.poll(imageWidth).toBeLessThan(pinchedWidth)
       await expect(zoom).toBeVisible()
       await expect(zoom.getByRole('tooltip')).toBeHidden()
     })
