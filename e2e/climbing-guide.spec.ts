@@ -153,7 +153,7 @@ test.describe('Teteven climbing guide map', () => {
       viewport: { width: 390, height: 844 },
     })
 
-    test('handles swipes natively on the guide and sector maps', async ({
+    test('pans the guide and sector maps when touch pointer moves are lost', async ({
       page,
     }) => {
       await page.addInitScript(() => {
@@ -244,7 +244,7 @@ test.describe('Teteven climbing guide map', () => {
         await expect(viewer.locator('[data-map-zoom-level]')).not.toHaveText(
           '100%',
         )
-        await expect(viewport).toHaveCSS('touch-action', 'pan-x pan-y')
+        await expect(viewport).toHaveCSS('touch-action', 'pan-y')
         await expect
           .poll(() =>
             viewport.evaluate((view) => view.scrollWidth - view.clientWidth),
