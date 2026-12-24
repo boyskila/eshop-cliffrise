@@ -148,6 +148,9 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
         )
         const panMode = viewer.getAttribute('data-horizontal-pan')
         const configuredInitialZoom = viewer.dataset.initialZoom
+        const panel = viewer.closest<HTMLElement>('[data-area-detail]')
+        const isMobileShelter = () =>
+          panel?.dataset.areaDetail === 'zaslona' && mobileLayout.matches
         const pansHorizontally = () =>
           panMode !== null && (panMode !== 'mobile' || mobileLayout.matches)
 
@@ -193,7 +196,7 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
           if (mobileLayout.matches) {
             if (pansHorizontally()) {
               const openingWidth = Math.max(
-                nextMaxWidth * 0.9,
+                nextMaxWidth * (isMobileShelter() ? 0.96 : 0.9),
                 (fittedWidth + nextMaxWidth) / 2,
               )
               requestedScale = openingWidth / fittedWidth
@@ -273,6 +276,11 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
               overflow: 'visible',
               panOnlyWhenZoomed: true,
               disableYAxis: horizontalPan,
+              // Panzoom may constrain Y against the previous frame during
+              // initialization. Horizontal topos must stay vertically centered.
+              setTransform(element, { x, y, scale }) {
+                element.style.transform = `scale(${scale}) translate(${x}px, ${horizontalPan ? 0 : y}px)`
+              },
               touchAction: horizontalPan ? 'pan-y' : 'none',
               handleStartEvent: (event) => {
                 if (!horizontalPan) {
@@ -281,7 +289,7 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
                 }
               },
               cursor: 'grab',
-              exclude: Array.from(surface.querySelectorAll('a, button')),
+              exclude: Array.from(surface.querySelectorAll('button')),
             })
             surface.addEventListener('panzoomchange', updateControls)
             surface.addEventListener('panzoomstart', () =>
@@ -303,7 +311,118 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
             panzoom.zoom(initialScale, { animate: false })
           }
           updateControls()
+          if (
+            panel?.hasAttribute('data-selected') ||
+            panel?.hasAttribute('data-filtered')
+          ) {
+            requestAnimationFrame(reframe)
+          }
         }
+
+        const toolbar = panel?.querySelector<HTMLElement>(
+          '[data-route-toolbar]',
+        )
+        // Map artwork is transformed around its center. Work in unscaled pixels
+        // so a selected line can be located even outside the clipped viewport.
+        const frameRoutes = (selected?: Element) => {
+          if (!panzoom || !panel || !toolbar) return
+          const targets = selected
+            ? [selected]
+            : Array.from(
+                map.querySelectorAll(
+                  '[data-map-route]:not(.hidden),[data-supporting-pitch]:not(.hidden)',
+                ),
+              )
+          const boxes = targets
+            .map((el) => el.getBoundingClientRect())
+            .filter((box) => box.height > 0)
+          if (!boxes.length) return
+          const rect = surface.getBoundingClientRect()
+          const left = Math.min(...boxes.map((box) => box.left))
+          const right = Math.max(...boxes.map((box) => box.right))
+          const top = Math.min(...boxes.map((box) => box.top))
+          const bottom = Math.max(...boxes.map((box) => box.bottom))
+          const scale = rect.width / fitWidth
+          const header = document.querySelector('header')?.offsetHeight ?? 0
+          const toolbarHeight =
+            getComputedStyle(toolbar).position === 'sticky'
+              ? toolbar.offsetHeight
+              : 0
+          const availableHeight = window.innerHeight - header - toolbarHeight
+          const fitRoutes =
+            ((viewport.clientWidth - 48) * scale) / Math.max(1, right - left)
+          let centerX = (left + right) / 2
+          let nextScale = initialScale
+          if (!selected && isMobileShelter()) {
+            // Fitting scattered matches across this wide cliff makes the lines
+            // unreadable. Keep the opening zoom and pan to a matching route.
+            if (fitRoutes < initialScale) {
+              const centers = boxes
+                .map((box) => box.left + box.width / 2)
+                .sort((a, b) => a - b)
+              centerX = centers[Math.floor(centers.length / 2)]
+            }
+          } else {
+            nextScale = Math.min(
+              selected ? maxScale : initialScale,
+              fitRoutes,
+              ((availableHeight - 54) * scale) / (bottom - top),
+            )
+          }
+          const x = (rect.left + rect.width / 2 - centerX) / scale
+          viewport.scrollLeft = 0
+          viewport.scrollTop = 0
+          panzoom.zoom(Math.max(1, nextScale), { animate: false })
+          requestAnimationFrame(() => {
+            const center = selected && nextScale > 1 && mobileLayout.matches
+            panzoom?.pan(x, 0, {
+              animate: false,
+              force: true,
+              disableYAxis: false,
+              // Let routes at the edge sit in the middle of the screen too.
+              contain: center ? undefined : 'outside',
+            })
+            if (!selected) return
+            requestAnimationFrame(() => {
+              if (
+                !panel.hasAttribute('data-selected') ||
+                !selected.hasAttribute('data-pinned')
+              )
+                return
+              const line = selected.getBoundingClientRect()
+              window.scrollBy({
+                top:
+                  line.top +
+                  line.height / 2 -
+                  (window.innerHeight - availableHeight / 2),
+                behavior: 'instant',
+              })
+            })
+          })
+        }
+        const reframe = () => {
+          const selected =
+            panel?.hasAttribute('data-selected') &&
+            map.querySelector('[data-map-route][data-pinned]')
+          if (selected) frameRoutes(selected)
+          else if (panel?.hasAttribute('data-filtered')) frameRoutes()
+          else
+            panzoom?.reset({
+              animate: false,
+              startScale: initialScale,
+              disableYAxis: false,
+            })
+        }
+        panel?.addEventListener('grade-change', () =>
+          requestAnimationFrame(reframe),
+        )
+        map.addEventListener('locate-route', () =>
+          requestAnimationFrame(reframe),
+        )
+        window.addEventListener('load', () => {
+          if (panel?.hasAttribute('data-filtered'))
+            requestAnimationFrame(reframe)
+        })
 
         zoomIn.addEventListener('click', () => {
           if (!panzoom) {
@@ -352,18 +471,53 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
             })
           } else if (event.key === '0') {
             fitMap()
+          } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            panzoom.pan(
+              ((event.key === 'ArrowRight' ? -1 : 1) *
+                viewport.clientWidth *
+                0.25) /
+                panzoom.getScale(),
+              0,
+              { relative: true, animate: false },
+            )
           } else {
             return
           }
           event.preventDefault()
         })
 
+        let dragStart: Point | undefined
+        let dragged = false
         viewport.addEventListener('pointerdown', (event) => {
+          dragged = !event.isPrimary
+          dragStart = { x: event.clientX, y: event.clientY }
           if (event.pointerType !== 'touch') {
             lastTap = undefined
           }
         })
+        viewport.addEventListener('pointermove', (event) => {
+          if (
+            dragStart &&
+            distance(dragStart, { x: event.clientX, y: event.clientY }) > 8
+          )
+            dragged = true
+        })
+        viewport.addEventListener(
+          'click',
+          (event) => {
+            if (dragged && event.detail > 0) {
+              event.preventDefault()
+              event.stopPropagation()
+            }
+          },
+          true,
+        )
         viewport.addEventListener('pointerup', (event) => {
+          dragStart = undefined
+          if (dragged) {
+            lastTap = undefined
+            return
+          }
           if (event.pointerType !== 'touch') {
             return
           }
@@ -397,6 +551,7 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
           }
         })
         viewport.addEventListener('pointercancel', () => {
+          dragStart = undefined
           lastTap = undefined
         })
 
@@ -470,8 +625,25 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
     }
   }
 
+  @media (min-width: 48rem) and (pointer: coarse) {
+    [data-map-zoom-viewer][data-horizontal-pan] .map-viewport {
+      height: 80vh;
+      height: 80dvh;
+    }
+  }
+
+  [data-map-initialized]:has([data-map-zoom-in]:disabled):has(
+      [data-map-zoom-out]:disabled
+    )
+    :is(.map-controls, .map-help) {
+    display: none;
+  }
+
   [data-map-zoom-viewer] .mobile-pan-help {
     display: none;
+  }
+  [data-selected] .map-help {
+    visibility: hidden;
   }
 
   @media (max-width: 47.999rem), (pointer: coarse) {
@@ -491,8 +663,8 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
 
 <style>
   .zoom-control {
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 44px;
+    min-width: 44px;
     border: 1px solid var(--color-neutral-300);
     cursor: pointer;
   }

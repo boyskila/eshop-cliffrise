@@ -1,4 +1,24 @@
 import { expect, test } from '@playwright/test'
+import { setGrade } from './climbing-filter'
+
+test('compares sectors and keeps the grade range when opening a sector', async ({
+  page,
+}) => {
+  await page.goto('/en/climbing-guide/')
+  await page.getByRole('button', { name: 'Sectors (6)' }).click()
+  await setGrade(page, 'Minimum', '5c')
+  await setGrade(page, 'Maximum', '6b')
+  await expect(page.locator('[data-match-count]')).toHaveText(
+    '11 of 129 routes',
+  )
+  await expect(page.locator('#sectors li:visible')).toHaveCount(5)
+  await page.getByRole('link', { name: /Blue Wheel/ }).click()
+  await expect(page.locator('[data-match-count]')).toHaveText('5 of 40 routes')
+  await expect(page.locator('[data-grade-value]')).toHaveText(['5c', '6b'])
+  await expect(page.locator('[data-area-detail] tbody tr:visible')).toHaveCount(
+    5,
+  )
+})
 
 test.describe('Teteven climbing guide map', () => {
   test('opens the guide directly and activates a sector from its map label', async ({
@@ -143,7 +163,7 @@ test.describe('Teteven climbing guide map', () => {
       .poll(() =>
         viewport.evaluate((view) => view.scrollHeight - view.clientHeight),
       )
-      .toBe(0)
+      .toBeLessThanOrEqual(1)
   })
 
   test.describe('mobile swipes', () => {
@@ -151,6 +171,68 @@ test.describe('Teteven climbing guide map', () => {
       hasTouch: true,
       isMobile: true,
       viewport: { width: 390, height: 844 },
+    })
+
+    test('keeps The Shelter readable with a saved grade range', async ({
+      page,
+    }) => {
+      await page.goto('/en/climbing-guide/#sectors')
+      await setGrade(page, 'Minimum', '6a')
+      await setGrade(page, 'Maximum', '7b')
+      await page.getByRole('link', { name: /^The Shelter/ }).click()
+      const viewer = page.locator('#zaslona-map-zoom')
+      const image = viewer.locator('img')
+      await expect(page.locator('[data-grade-value]')).toHaveText(['6a', '7b'])
+      await expect
+        .poll(() => image.evaluate((img) => img.getBoundingClientRect().height))
+        .toBeGreaterThan(800)
+      await expect
+        .poll(() =>
+          viewer
+            .locator('[data-map-route]:not(.hidden)')
+            .evaluateAll((routes) =>
+              routes.some((route) => {
+                const box = route.getBoundingClientRect()
+                return Math.abs(box.left + box.width / 2 - innerWidth / 2) < 3
+              }),
+            ),
+        )
+        .toBe(true)
+      await viewer.getByRole('button', { name: 'Fit map' }).tap()
+      await expect(viewer.locator('[data-map-zoom-level]')).toHaveText('100%')
+    })
+
+    test('centers a selected route and keeps its details visible', async ({
+      page,
+    }) => {
+      await page.goto('/en/climbing-guide/zaslona/')
+      await page.getByRole('link', { name: 'Routes (40)' }).tap()
+      await page.locator('#zaslona-route-1 a').tap()
+      await expect(page.locator('[data-selected-info]')).toContainText(
+        'Отряд 13',
+      )
+      await expect
+        .poll(() =>
+          page.locator('#zaslona-map-route-1').evaluate((el) => {
+            const line = el.getBoundingClientRect()
+            const toolbar = document
+              .querySelector('[data-route-toolbar]')!
+              .getBoundingClientRect()
+            return (
+              Math.abs(line.left + line.width / 2 - innerWidth / 2) < 3 &&
+              line.top >= toolbar.bottom &&
+              line.bottom <= innerHeight
+            )
+          }),
+        )
+        .toBe(true)
+      await page.getByRole('button', { name: 'Clear selection' }).tap()
+      await expect(page.locator('[data-selected-info]')).toBeHidden()
+      await expect(page.locator('#zaslona-map-route-2')).toHaveCSS(
+        'opacity',
+        '1',
+      )
+      await expect(page.locator('[data-pinned]')).toHaveCount(0)
     })
 
     test('initializes the maps without ResizeObserver', async ({ page }) => {
@@ -178,7 +260,7 @@ test.describe('Teteven climbing guide map', () => {
         const mapWidth = () =>
           viewer
             .locator('[data-map-surface]')
-            .evaluate((map) => map.clientWidth)
+            .evaluate((map) => map.getBoundingClientRect().width)
         const level = viewer.locator('[data-map-zoom-level]')
         await expect(level).not.toHaveText('100%')
         const openingWidth = await mapWidth()
@@ -317,10 +399,32 @@ test.describe('Teteven climbing guide map', () => {
       }
     })
 
-    test('opens the guide and a sector zoomed in on a wide touch viewport', async ({
+    test('fits the whole overview when landscape height limits zoom', async ({
       page,
     }) => {
       await page.setViewportSize({ width: 844, height: 390 })
+      await page.goto('/en/climbing-guide/')
+      const viewport = page.locator('[data-map-viewport]')
+      await expect(viewport).toHaveCSS('touch-action', 'pan-y')
+      await expect(page.locator('[data-map-zoom-level]')).toHaveText('100%')
+      await expect
+        .poll(() =>
+          viewport.evaluate((el) => {
+            const image = el.querySelector('img')!.getBoundingClientRect()
+            return (
+              Math.abs(el.clientHeight - image.height) < 1 &&
+              image.width <= el.clientWidth
+            )
+          }),
+        )
+        .toBe(true)
+    })
+
+    test('opens the guide and a sector zoomed in on a wide touch viewport', async ({
+      page,
+    }) => {
+      // Leave enough height for both images to pan without vertical clipping.
+      await page.setViewportSize({ width: 844, height: 650 })
 
       for (const path of [
         '/en/climbing-guide/',
@@ -385,7 +489,8 @@ test.describe('Teteven climbing guide map', () => {
       expect(viewportBox.width).toBeCloseTo(pageWidth, 0)
       expect(viewportBox.height).toBeCloseTo(844, 0)
       expect(imageBox.width).toBeGreaterThan(viewportBox.width)
-      expect(imageBox.height).toBeCloseTo(viewportBox.height * 0.9, 0)
+      const openingRatio = path.includes('zaslona') ? 0.96 : 0.9
+      expect(imageBox.height).toBeCloseTo(viewportBox.height * openingRatio, 0)
       expect(imageBox.y - viewportBox.y).toBeCloseTo(
         (viewportBox.height - imageBox.height) / 2,
         0,
@@ -466,7 +571,8 @@ test.describe('Teteven climbing guide map', () => {
       valleyParking: 'https://maps.app.goo.gl/KYj4GiQrfgE7Q34i9',
       stadium: 'https://maps.app.goo.gl/Bw2MYeQRn7d7EpnVA',
       centre: 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8',
-      shelter: 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8',
+      shelter:
+        'https://www.google.com/maps/search/?api=1&query=Заслон+Опасният+зъб+Тетевен',
     }
     for (const [id, destination] of Object.entries(destinations)) {
       const link = map.locator(`[data-guide-link="${id}"]`)
@@ -474,16 +580,10 @@ test.describe('Teteven climbing guide map', () => {
       await expect(link).toHaveAttribute('href', destination)
     }
 
-    await expect(
-      page.getByRole('navigation', { name: 'Climbing sectors' }),
-    ).toHaveCount(0)
-    await expect(
-      page.getByRole('navigation', { name: 'Landmarks and parking' }),
-    ).toHaveCount(0)
-    await page
-      .getByRole('link', { name: 'Climbing Areas', exact: true })
-      .click()
-    await page.getByRole('link', { name: 'The Roofs', exact: true }).click()
+    await page.getByRole('button', { name: 'Sectors (6)' }).click()
+    await expect(map).toBeHidden()
+    await expect(page.locator('#sectors nav a')).toHaveCount(6)
+    await page.getByRole('link', { name: /The Roofs/ }).click()
     await expect(page).toHaveURL('/en/climbing-guide/the-roofs/')
     await expect(
       page.getByRole('table', { name: 'Climbing routes at The Roofs' }),

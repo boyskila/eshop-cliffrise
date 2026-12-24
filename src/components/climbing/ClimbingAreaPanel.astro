@@ -1,4 +1,5 @@
 ---
+import { gradeRange, sectorGrades } from '@data/climbingSectors'
 import type { ImageMetadata } from 'astro'
 import type { Translations } from '@types'
 import ClimbingGradeFilter from './ClimbingGradeFilter.astro'
@@ -37,25 +38,12 @@ const {
   artwork,
   routeData,
 } = Astro.props
-const gradeOptions = (grade: string) =>
-  grade.split('/').map((part) => part.trim().replace(/\?$/, ''))
-const grades = [
-  ...new Set(routeData.flatMap((route) => gradeOptions(route.grade))),
-]
-  .filter(Boolean)
-  .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
-const routes = routeData.map((route, index) => {
-  const gradeIndices = gradeOptions(route.grade).map((grade) =>
-    grades.indexOf(grade),
-  )
-  return {
-    ...route,
-    number: index + 1,
-    gradeIndex: Math.min(...gradeIndices),
-    gradeEndIndex:
-      gradeIndices.length > 1 ? Math.max(...gradeIndices) : undefined,
-  }
-})
+const { min, max } = sectorGrades(routeData)
+const routes = routeData.map((route, index) => ({
+  ...route,
+  number: index + 1,
+  ...gradeRange(route.grade),
+}))
 const showLength = routes.some((route) => route.length !== null)
 ---
 
@@ -66,40 +54,89 @@ const showLength = routes.some((route) => route.length !== null)
   aria-label={name}
   class="scroll-mt-24"
 >
-  <ClimbingGradeFilter
-    {grades}
-    label={text.gradeFilter}
-    minimumLabel={text.minimumGrade}
-    maximumLabel={text.maximumGrade}
-  />
-  <div class="pt-4">
-    <ClimbingMapZoom id={`${areaId}-map-zoom`} {text} {initialZoom} horizontal>
-      <ClimbingAreaMap
-        {text}
-        {artwork}
-        {alt}
-        {areaId}
-        {showLength}
-        previewId={`${areaId}-preview`}
-        {routes}
-      />
-    </ClimbingMapZoom>
-  </div>
-  <div class="bg-[#f7f7f7]">
+  <div class="mb-2 bg-neutral-100">
     <slot name="access" />
   </div>
-
-  <div class="mt-4 overflow-x-auto">
-    <table class="w-full table-fixed border-collapse text-[11px] md:text-base">
+  <div class="mb-3 max-w-lg lg:mb-0" data-grade-panel>
+    <ClimbingGradeFilter {min} {max} total={routes.length} />
+  </div>
+  <div data-route-toolbar class="sticky z-30 bg-white py-2">
+    <nav
+      aria-label={text.view}
+      class="grid max-w-lg grid-cols-2 rounded-sm bg-neutral-100 p-1 text-center text-sm font-semibold"
+    >
+      <a href="#topo" aria-current="location">{text.topo}</a>
+      <a href="#routes"
+        >{text.routes} (<span data-route-count>{routes.length}</span>)</a
+      >
+    </nav>
+    <div class="route-slot max-w-lg text-sm">
+      <p class="route-hint text-neutral-600">{text.routePreviewHint}</p>
+      <div
+        data-selected-info
+        hidden
+        class="border-l-[3px] border-[#d91c5c] bg-neutral-100"
+      >
+        <div class="flex items-center">
+          <div
+            id={`${areaId}-route-details`}
+            data-route-details
+            aria-live="polite"
+            aria-atomic="true"
+            class="min-w-0 flex-1 divide-y divide-neutral-200 px-3"
+          >
+          </div>
+          <button
+            type="button"
+            class="size-11 shrink-0 cursor-pointer text-2xl"
+            aria-label={text.close}
+            data-clear-route>×</button
+          >
+        </div>
+        <div
+          data-route-actions
+          class="flex items-center justify-between border-t border-neutral-200 text-sm font-semibold"
+        >
+          <button type="button" data-previous-route
+            ><span aria-hidden="true">‹</span> {text.previousRoute}</button
+          >
+          <a data-view-route class="underline underline-offset-4"
+            >{text.viewRoute}</a
+          >
+          <button type="button" data-next-route
+            >{text.nextRoute} <span aria-hidden="true">›</span></button
+          >
+        </div>
+      </div>
+      <template data-route-part>
+        <div class="route-part">
+          <strong data-preview-name></strong>
+          <span class="flex shrink-0 items-center gap-3 tabular-nums">
+            <b data-preview-grade class="rounded-sm bg-black px-1.5 text-white"
+            ></b>
+            {showLength && <span data-preview-length />}
+            <span>{text.bolts} <b data-preview-bolts></b></span>
+          </span>
+        </div>
+      </template>
+    </div>
+  </div>
+  <div id="topo">
+    <ClimbingMapZoom id={`${areaId}-map-zoom`} {text} {initialZoom} horizontal>
+      <ClimbingAreaMap {text} {artwork} {alt} {areaId} {routes} />
+    </ClimbingMapZoom>
+  </div>
+  <div id="routes" class="mt-4">
+    <table class="w-full table-fixed border-collapse text-sm md:text-base">
       <caption class="sr-only">{routesCaption}</caption>
       <colgroup>
-        <col class="w-[8%]" />
-        <col class={showLength ? 'w-[44%]' : 'w-[56%]'} />
-        <col class={showLength ? 'w-[16%]' : 'w-[18%]'} />
+        <col class="w-[9%]" />
+        <col class={showLength ? 'w-[39%]' : 'w-[51%]'} />
+        <col class={showLength ? 'w-[18%]' : 'w-[20%]'} />
         {showLength && <col class="w-[16%]" />}
-        <col class={showLength ? 'w-[16%]' : 'w-[18%]'} />
+        <col class={showLength ? 'w-[18%]' : 'w-[20%]'} />
       </colgroup>
-      <thead>
+      <thead class="sticky z-10 bg-white">
         <tr class="border-b-2 border-black">
           <th scope="col" class="px-1 py-2 text-center font-semibold">
             {text.number}
@@ -128,19 +165,19 @@ const showLength = routes.some((route) => route.length !== null)
             <tr
               id={`${areaId}-route-${route.number}`}
               tabindex="-1"
-              class="scroll-mt-24 border-b border-neutral-500 target:bg-amber-100"
+              class="border-b border-neutral-300 target:bg-amber-100 hover:bg-neutral-50"
               data-grade-index={route.gradeIndex}
               data-grade-end-index={route.gradeEndIndex}
             >
               <td class="px-1 py-2 text-center">{route.number}</td>
-              <td class="break-words px-2 py-2">
+              <td class="break-words px-1">
                 <a
                   href={`#${areaId}-map-route-${route.number}`}
                   aria-label={text.showRouteOnMap.replace(
                     '{route}',
                     () => route.name,
                   )}
-                  class="p-0 underline underline-offset-2"
+                  class="flex min-h-12 items-center py-2 underline underline-offset-4"
                 >
                   {route.name}
                 </a>
@@ -161,3 +198,221 @@ const showLength = routes.some((route) => route.length !== null)
     </table>
   </div>
 </section>
+
+<style>
+  [data-area-detail] {
+    --guide-header: 73px;
+  }
+  @media (min-width: 64rem) {
+    [data-area-detail] {
+      --guide-header: 89px;
+    }
+  }
+  [data-route-toolbar] {
+    top: var(--guide-header);
+    margin-inline: -1.25rem;
+    padding-inline: 1.25rem;
+  }
+  [data-route-toolbar] nav a {
+    line-height: 36px;
+    border-radius: 2px;
+  }
+  [data-route-toolbar] a[aria-current] {
+    background: black;
+    color: white;
+  }
+  .route-hint {
+    display: none;
+  }
+  [data-selected-info] {
+    margin-top: 4px;
+  }
+  .route-part {
+    padding-block: 6px;
+    overflow-wrap: anywhere;
+  }
+  .route-part > strong {
+    display: block;
+    margin-bottom: 2px;
+  }
+  [data-route-actions] > * {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    gap: 5px;
+    padding-inline: 10px;
+    cursor: pointer;
+  }
+  [data-route-actions] button:disabled {
+    color: #777;
+    cursor: default;
+  }
+  [data-route-actions] span {
+    font-size: 1.4rem;
+  }
+  [data-preview] :is([data-clear-route], [data-route-actions]) {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .route-slot {
+      height: 102px;
+      padding-top: 4px;
+    }
+    .route-hint {
+      display: flex;
+      height: 100%;
+      align-items: center;
+      padding-inline: 12px;
+      background: #fafafa;
+    }
+    .route-slot:has([data-selected-info]:not([hidden])) .route-hint {
+      display: none;
+    }
+    [data-selected-info] {
+      margin-top: 0;
+      height: 100%;
+      overflow: auto;
+    }
+    [data-preview] > div:first-child {
+      min-height: 100%;
+    }
+    [data-preview] .route-part {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-block: 5px;
+    }
+    .route-part > strong {
+      margin-bottom: 0;
+    }
+    [data-grade-panel] {
+      align-self: center;
+    }
+  }
+  @media (max-width: 24rem) {
+    [data-route-actions] > * {
+      font-size: 0.8rem;
+      padding-inline: 4px;
+      gap: 2px;
+    }
+  }
+  thead {
+    top: calc(var(--guide-header) + var(--toolbar-height, 68px));
+  }
+  @media (min-width: 64rem) {
+    [data-area-detail] {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 3rem;
+      row-gap: 1rem;
+    }
+    [data-area-detail] > * {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    [data-area-detail] > [data-grade-panel] {
+      grid-column: 2;
+      grid-row: 2;
+      width: 100%;
+      justify-self: end;
+    }
+    [data-area-detail] > [data-route-toolbar] {
+      grid-column: 1;
+      grid-row: 2;
+      align-self: end;
+      margin-inline: 0;
+      padding-inline: 0;
+    }
+    [data-route-toolbar]:has([href='#routes'][aria-current])::after {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 100%;
+      width: calc(100% + 3rem);
+      background: white;
+    }
+  }
+  th {
+    overflow-wrap: anywhere;
+  }
+  #routes,
+  #topo {
+    scroll-margin-top: 64px;
+  }
+  tr {
+    scroll-margin-top: 112px;
+  }
+  @media (max-width: 480px) {
+    th {
+      font-size: 12px;
+      padding-inline: 1px;
+    }
+    td {
+      padding-inline: 2px;
+    }
+  }
+  @media (max-height: 500px) {
+    [data-route-toolbar] {
+      position: static;
+    }
+    thead {
+      top: var(--guide-header);
+    }
+  }
+  @media (max-height: 500px) and (pointer: coarse) {
+    [data-selected] [data-route-toolbar] {
+      position: sticky;
+      padding-block: 4px;
+    }
+    [data-selected] [data-route-toolbar] nav {
+      display: none;
+    }
+    [data-selected-info] {
+      margin-top: 0;
+    }
+    [data-selected] thead {
+      top: calc(var(--guide-header) + var(--toolbar-height, 62px));
+    }
+  }
+  @media (max-height: 500px) and (min-width: 40rem) and (pointer: coarse) {
+    .route-slot {
+      max-width: none;
+    }
+    [data-selected-info]:not([hidden]) {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+    [data-route-actions] {
+      border: 0;
+      border-left: 1px solid #ddd;
+    }
+  }
+</style>
+
+<script>
+  import { setupRouteSelection } from './routeSelection'
+
+  const root = document.querySelector<HTMLElement>('[data-area-detail]')!
+  const toolbar = root.querySelector<HTMLElement>('[data-route-toolbar]')!
+  const links = toolbar.querySelectorAll('nav a')
+  const table = root.querySelector<HTMLElement>('#routes')!
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      root.style.setProperty('--toolbar-height', toolbar.offsetHeight + 'px')
+    }).observe(toolbar)
+  }
+  const updateView = () => {
+    const list =
+      table.getBoundingClientRect().top <=
+      toolbar.getBoundingClientRect().bottom + 45
+    links.forEach((link, index) => {
+      if (index === Number(list)) link.setAttribute('aria-current', 'location')
+      else link.removeAttribute('aria-current')
+    })
+  }
+  document.addEventListener('scroll', updateView, { passive: true })
+  setupRouteSelection(root)
+  updateView()
+</script>

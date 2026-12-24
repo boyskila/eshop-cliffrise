@@ -5,7 +5,6 @@ import type { Translations } from '@types'
 
 interface Props {
   text: Translations['climbingAreasPage']
-  previewId: string
   areaId: string
   alt: string
   artwork: {
@@ -13,7 +12,6 @@ interface Props {
     routes: string
     transform?: string
   }
-  showLength: boolean
   routes: readonly {
     number: number
     name: string
@@ -27,8 +25,7 @@ interface Props {
   }[]
 }
 
-const { text, routes, previewId, areaId, alt, artwork, showLength } =
-  Astro.props
+const { text, routes, areaId, alt, artwork } = Astro.props
 const { image, routes: routeArtwork, transform } = artwork
 const supportingPitches = new Set(routes.map((route) => route.continuesFrom))
 const routesByNumber = new Map(routes.map((route) => [route.number, route]))
@@ -163,7 +160,10 @@ for (const { number, earlier } of routePaths) {
             aria-hidden="true"
           >
             {chain.map((pitch) => (
-              <use href={`${routeArtwork}#route-${pitch}`} />
+              <use
+                data-highlight-pitch={pitch}
+                href={`${routeArtwork}#route-${pitch}`}
+              />
             ))}
           </g>
         ))
@@ -182,240 +182,11 @@ for (const { number, earlier } of routePaths) {
       }
     </g>
   </svg>
-  <div
-    id={previewId}
-    role="tooltip"
-    hidden
-    class="pointer-events-none absolute z-10 w-max max-w-[calc(100%-8px)] border border-neutral-300 bg-white px-3 py-2 text-sm shadow-md"
-  >
-    <div data-preview-parts class="divide-y divide-neutral-200"></div>
-    <p class="mt-1 text-xs text-neutral-600">{text.routeTableHint}</p>
-  </div>
-  <template data-preview-part>
-    <div class="py-1 first:pt-0 last:pb-0">
-      <p data-preview-name class="font-semibold"></p>
-      <dl class="mt-1 flex flex-wrap gap-x-3 text-xs">
-        <div class="flex gap-1">
-          <dt>{text.grade}</dt>
-          <dd data-preview-grade class="font-semibold"></dd>
-        </div>
-        {
-          showLength && (
-            <div class="flex gap-1">
-              <dt>{text.length}</dt>
-              <dd data-preview-length class="font-semibold" />
-            </div>
-          )
-        }
-        <div class="flex gap-1">
-          <dt>{text.bolts}</dt>
-          <dd data-preview-bolts class="font-semibold"></dd>
-        </div>
-      </dl>
-    </div>
-  </template>
 </div>
-
-<script>
-  for (const map of document.querySelectorAll<HTMLElement>(
-    '[data-climbing-map]',
-  )) {
-    const preview = map.querySelector<HTMLElement>('[role="tooltip"]')
-    const previewParts = preview?.querySelector('[data-preview-parts]')
-    const previewPart = map.querySelector<HTMLTemplateElement>(
-      '[data-preview-part]',
-    )
-    if (!preview || !previewParts || !previewPart) continue
-
-    const viewport = map.closest('[data-map-viewport]')
-    const routeLinks = new Map(
-      Array.from(
-        map.querySelectorAll<SVGAElement>('[data-map-route]'),
-        (link) => [link.dataset.mapRoute, link],
-      ),
-    )
-    const markers = new Map(
-      Array.from(
-        map.querySelectorAll<SVGUseElement>('[data-map-marker]'),
-        (marker) => [marker.dataset.mapMarker, marker],
-      ),
-    )
-    const chainHighlights = new Map(
-      Array.from(
-        map.querySelectorAll<SVGGElement>('[data-pitch-chain-highlight]'),
-        (chain) => [chain.dataset.pitchChainHighlight, chain],
-      ),
-    )
-    let activeRoute: SVGAElement | undefined
-    let tappedRoute: SVGAElement | undefined
-    let pointerType = ''
-
-    const routeAt = (target: EventTarget | null) => {
-      if (!(target instanceof Element)) return
-      const feature = target.closest<SVGElement>(
-        '[data-map-route], [data-route-hit], [data-map-marker], [data-supporting-pitch]',
-      )
-      if (feature && map.contains(feature)) {
-        return routeLinks.get(
-          feature.dataset.mapRoute ??
-            feature.dataset.routeHit ??
-            feature.dataset.mapMarker ??
-            feature.dataset.supportedRoute ??
-            feature.dataset.supportingPitch,
-        )
-      }
-    }
-
-    const hidePreview = () => {
-      if (activeRoute) {
-        activeRoute.removeAttribute('data-highlighted')
-        activeRoute.removeAttribute('aria-describedby')
-        markers
-          .get(activeRoute.dataset.mapRoute)
-          ?.removeAttribute('data-highlighted')
-        chainHighlights
-          .get(activeRoute.dataset.pitchChain)
-          ?.classList.add('hidden')
-      }
-      activeRoute = undefined
-      tappedRoute = undefined
-      preview.hidden = true
-    }
-
-    const renderPreviewPart = (route: SVGAElement) => {
-      const part = previewPart.content.cloneNode(true) as DocumentFragment
-      const fields = {
-        name: route.dataset.routeName,
-        grade: route.dataset.routeGrade,
-        length: route.dataset.routeLength,
-        bolts: route.dataset.routeBolts,
-      }
-      for (const [field, value] of Object.entries(fields)) {
-        const element = part.querySelector(`[data-preview-${field}]`)
-        if (element) element.textContent = value ?? ''
-      }
-      return part
-    }
-
-    const showPreview = (route: SVGAElement, x: number, y: number) => {
-      if (activeRoute !== route) {
-        hidePreview()
-        activeRoute = route
-        route.setAttribute('data-highlighted', '')
-        route.setAttribute('aria-describedby', preview.id)
-        markers
-          .get(route.dataset.mapRoute)
-          ?.setAttribute('data-highlighted', '')
-        chainHighlights
-          .get(route.dataset.pitchChain)
-          ?.classList.remove('hidden')
-        const baseRoute = routeLinks.get(route.dataset.extendsRoute) ?? route
-        const extensions = [...routeLinks.values()].filter(
-          (link) => link.dataset.extendsRoute === baseRoute.dataset.mapRoute,
-        )
-        const isAlternative =
-          route !== baseRoute &&
-          extensions.length > 1 &&
-          !route.dataset.pitchChain
-        const previewRoutes = isAlternative
-          ? [route]
-          : [baseRoute, ...extensions]
-        previewParts.replaceChildren(
-          ...previewRoutes
-            .filter((link) => !link.classList.contains('hidden'))
-            .map(renderPreviewPart),
-        )
-        preview.hidden = false
-      }
-
-      const bounds = map.getBoundingClientRect()
-      const clip = viewport?.getBoundingClientRect() ?? bounds
-      const visibleLeft = Math.max(bounds.left, clip.left) - bounds.left
-      const visibleRight = Math.min(bounds.right, clip.right) - bounds.left
-      const visibleTop = Math.max(bounds.top, clip.top) - bounds.top
-      const visibleBottom = Math.min(bounds.bottom, clip.bottom) - bounds.top
-      const gap = 8
-      preview.style.maxWidth = `${visibleRight - visibleLeft - gap}px`
-      const left = Math.min(
-        x - bounds.left + gap,
-        visibleRight - preview.offsetWidth - 4,
-      )
-      const top = y - bounds.top - preview.offsetHeight - gap
-      preview.style.left = `${Math.max(visibleLeft + 4, left)}px`
-      preview.style.top = `${top >= visibleTop ? top : Math.max(visibleTop, Math.min(y - bounds.top + gap, visibleBottom - preview.offsetHeight))}px`
-    }
-
-    map.addEventListener('pointermove', (event) => {
-      if (event.pointerType !== 'mouse') return
-      const route = routeAt(event.target)
-      if (route) showPreview(route, event.clientX, event.clientY)
-      else if (!tappedRoute) hidePreview()
-    })
-
-    map.addEventListener('pointerleave', (event) => {
-      if (event.pointerType === 'mouse') hidePreview()
-    })
-
-    map.addEventListener('focusin', (event) => {
-      const route = routeAt(event.target)
-      if (!route?.matches(':focus-visible')) return
-      const anchor = markers.get(route.dataset.mapRoute) ?? route
-      const bounds = anchor.getBoundingClientRect()
-      showPreview(route, bounds.left + bounds.width / 2, bounds.top)
-    })
-
-    map.addEventListener('focusout', (event) => {
-      if (routeAt(event.target) === activeRoute && !tappedRoute) hidePreview()
-    })
-
-    document.addEventListener('pointerdown', (event) => {
-      if (routeAt(event.target)) pointerType = event.pointerType
-      else hidePreview()
-    })
-
-    map.addEventListener('click', (event) => {
-      const route = routeAt(event.target)
-      if (
-        !route ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return
-
-      event.preventDefault()
-      const touchActivation =
-        event.detail > 0 && (pointerType === 'touch' || pointerType === 'pen')
-      if (touchActivation && tappedRoute !== route) {
-        showPreview(route, event.clientX, event.clientY)
-        tappedRoute = route
-        return
-      }
-
-      const hash = route.href.baseVal
-      const row = document.getElementById(hash.slice(1))
-      if (!row || row.classList.contains('hidden')) return
-      hidePreview()
-      window.location.hash = hash
-      row.focus({ preventScroll: true })
-      row.scrollIntoView({ block: 'center', inline: 'nearest' })
-    })
-
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && activeRoute) {
-        event.preventDefault()
-        hidePreview()
-      }
-    })
-    map.closest('[data-grade-filter]')?.addEventListener('input', hidePreview)
-    map.addEventListener('map-view-change', hidePreview)
-  }
-</script>
 
 <style>
   .route-hit {
-    --route-width: 18;
+    --route-width: var(--hit-width, 18);
     opacity: 0;
     pointer-events: stroke;
     cursor: pointer;
@@ -430,11 +201,28 @@ for (const { number, earlier } of routePaths) {
   [data-pitch-chain-highlight] {
     --route-color: #111;
     --route-width: 5;
+    filter: drop-shadow(0 0 1px white);
   }
 
-  [data-map-route]:target {
+  [data-map-route][data-pinned][data-highlighted] {
     --route-color: #111;
-    --route-width: 10;
+    --route-width: 7;
+    filter: drop-shadow(0 0 2px white);
+  }
+
+  [data-route-overlay]:has([data-highlighted])
+    :is(
+      [data-map-route]:not([data-highlighted]),
+      [data-map-marker]:not([data-highlighted]),
+      [data-supporting-pitch]
+    ) {
+    opacity: 0.3;
+  }
+
+  /* Invert the original numbered discs without changing the source artwork. */
+  [data-map-marker][data-highlighted] {
+    --route-color: white;
+    filter: grayscale(1) invert(1) contrast(2) drop-shadow(0 0 1px white);
   }
 
   .earlier-pitch-highlight {
@@ -442,11 +230,7 @@ for (const { number, earlier } of routePaths) {
     pointer-events: none;
   }
 
-  [data-map-route]:target > .earlier-pitch-highlight {
+  [data-map-route][data-pinned][data-highlighted] > .earlier-pitch-highlight {
     display: inline;
-  }
-
-  [data-map-route]:target > use:not(.route-hit) {
-    filter: drop-shadow(0 0 2px white);
   }
 </style>
