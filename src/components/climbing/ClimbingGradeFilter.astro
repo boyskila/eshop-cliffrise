@@ -24,63 +24,83 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
+import { guideGrades as grades } from '@data/climbingSectors'
+import { getTranslations } from '@utils/i18'
+
 interface Props {
-  grades: readonly string[]
-  label: string
-  minimumLabel: string
-  maximumLabel: string
+  min?: number
+  max?: number
+  total: number
 }
 
-const { grades, label, minimumLabel, maximumLabel } = Astro.props
-const lastGrade = grades.length - 1
+const { climbingAreasPage: text } = getTranslations(Astro.params)
+const { min = 0, max = grades.length - 1, total } = Astro.props
 const bounds = [
-  { key: 'min', label: minimumLabel, initial: 0 },
-  { key: 'max', label: maximumLabel, initial: lastGrade },
+  { key: 'min', label: text.minimumGrade, initial: min },
+  { key: 'max', label: text.maximumGrade, initial: max },
 ] as const
 ---
 
-{
-  grades.length > 1 && (
-    <fieldset data-grade-controls hidden class="my-4 w-full max-w-sm">
-      <legend class="text-sm font-semibold md:text-base">{label}</legend>
-      <div class="grade-slider">
-        <div class="grade-slider__track" aria-hidden="true">
-          <div class="grade-slider__fill" />
-        </div>
-        {bounds.map((bound) => (
+<fieldset
+  data-grade-controls
+  data-grades={JSON.stringify(grades)}
+  hidden
+  class="w-full min-w-0"
+>
+  <legend class="sr-only">{text.gradeFilter}</legend>
+  <div class="flex items-center justify-between gap-2 text-sm">
+    <strong
+      ><span class="hidden sm:inline">{text.gradeFilter}</span><span
+        class="sm:hidden">{text.grade}</span
+      ></strong
+    >
+    <output
+      data-match-count
+      data-template={text.matching.replace('{total}', String(total))}
+      class="ml-auto tabular-nums text-neutral-600"
+      aria-live="polite"></output>
+    <button
+      type="button"
+      data-reset
+      class="min-h-10 cursor-pointer font-semibold underline underline-offset-4 disabled:text-neutral-400 disabled:no-underline"
+      >{text.reset}</button
+    >
+  </div>
+  <div class="grade-slider">
+    <div class="grade-slider__fill" aria-hidden="true"></div>
+    {
+      bounds.map((bound) => (
+        <>
+          <span
+            data-grade-value={bound.key}
+            class="absolute top-0 text-center text-base leading-5 font-semibold tabular-nums"
+            aria-hidden="true"
+          >
+            {grades[bound.initial]}
+          </span>
           <input
             type="range"
             class="grade-slider__input"
-            min="0"
-            max={lastGrade}
+            min={min}
+            max={max}
             step="1"
             value={bound.initial}
             aria-label={bound.label}
             aria-valuetext={grades[bound.initial]}
             data-grade-thumb={bound.key}
           />
-        ))}
-      </div>
-      <div class="flex gap-4">
-        {bounds.map((bound) => (
-          <label class="flex flex-1 flex-col gap-1 text-sm">
-            {bound.label}
-            <select
-              data-grade-select={bound.key}
-              class="min-h-10 rounded-none border border-neutral-300 bg-white px-2"
-            >
-              {grades.map((grade, index) => (
-                <option value={index} selected={index === bound.initial}>
-                  {grade}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
+        </>
+      ))
+    }
+  </div>
+  <p
+    data-no-matches
+    hidden
+    class="mt-3 border-l-2 border-black bg-neutral-100 p-3 text-sm"
+  >
+    {text.empty}
+  </p>
+</fieldset>
 
 <script>
   document
@@ -95,21 +115,59 @@ const bounds = [
       const maxThumb = root.querySelector<HTMLInputElement>(
         '[data-grade-thumb="max"]',
       )
-      const minSelect = root.querySelector<HTMLSelectElement>(
-        '[data-grade-select="min"]',
-      )
-      const maxSelect = root.querySelector<HTMLSelectElement>(
-        '[data-grade-select="max"]',
-      )
-      if (!controls || !minThumb || !maxThumb || !minSelect || !maxSelect)
-        return
+      if (!controls || !minThumb || !maxThumb) return
+      const grades: string[] = JSON.parse(controls.dataset.grades!)
+      const minValue = controls.querySelector('[data-grade-value="min"]')!
+      const maxValue = controls.querySelector('[data-grade-value="max"]')!
 
+      const firstGrade = Number(minThumb.min)
       const lastGrade = Number(maxThumb.max)
+      const steps = lastGrade - firstGrade
+      const reset = controls.querySelector<HTMLButtonElement>('[data-reset]')!
+      const output =
+        controls.querySelector<HTMLOutputElement>('[data-match-count]')!
+      const empty = controls.querySelector<HTMLElement>('[data-no-matches]')!
+      const key = 'cliffrise:grade-range'
+      const groups = Array.from(
+        root.querySelectorAll<HTMLElement>('[data-sector-grades]'),
+        (element) => ({
+          element,
+          ranges: JSON.parse(element.dataset.sectorGrades!) as [
+            number,
+            number,
+          ][],
+          count: element.querySelector<HTMLElement>('[data-sector-count]')!,
+        }),
+      )
+      const restore = () => {
+        minThumb.value = minThumb.defaultValue
+        maxThumb.value = maxThumb.defaultValue
+        try {
+          const saved = sessionStorage.getItem(key)
+          if (!saved) return
+          const [low, high] = saved.split(',')
+          const lowIndex = grades.indexOf(low)
+          const highIndex = grades.indexOf(high)
+          if (lowIndex < 0 || highIndex < lowIndex) return
+          // Keep the saved preference for other sectors. If it doesn't overlap
+          // this one, leave both handles at the sector's limits.
+          const minimum = Math.max(firstGrade, lowIndex)
+          const maximum = Math.min(lastGrade, highIndex)
+          if (minimum > maximum) return
+          minThumb.valueAsNumber = minimum
+          maxThumb.valueAsNumber = maximum
+        } catch {
+          /* The filter works without browser storage. */
+        }
+      }
       const routes = root.querySelectorAll<HTMLElement | SVGElement>(
         '[data-grade-index]',
       )
       const supportingPitches = root.querySelectorAll<SVGGElement>(
         '[data-supporting-pitch]',
+      )
+      const pitchHighlights = root.querySelectorAll<SVGUseElement>(
+        '[data-highlight-pitch]',
       )
       const mapRoutes = new Map(
         Array.from(
@@ -118,35 +176,66 @@ const bounds = [
         ),
       )
 
-      const update = () => {
+      const update = (save = false) => {
         const minimum = minThumb.valueAsNumber
         const maximum = maxThumb.valueAsNumber
         controls.style.setProperty(
           '--grade-from',
-          `${(minimum / lastGrade) * 100}%`,
+          `${steps ? ((minimum - firstGrade) / steps) * 100 : 0}%`,
         )
         controls.style.setProperty(
           '--grade-to',
-          `${(maximum / lastGrade) * 100}%`,
+          `${steps ? ((maximum - firstGrade) / steps) * 100 : 100}%`,
         )
-        // At the right endpoint, keep the thumb that can move left on top.
-        minThumb.style.zIndex = minimum === lastGrade ? '1' : ''
+        minValue.textContent = grades[minimum]
+        maxValue.textContent = grades[maximum]
+        minThumb.setAttribute('aria-valuetext', grades[minimum])
+        maxThumb.setAttribute('aria-valuetext', grades[maximum])
 
-        minSelect.selectedIndex = minimum
-        maxSelect.selectedIndex = maximum
-        minThumb.setAttribute('aria-valuetext', minSelect.options[minimum].text)
-        maxThumb.setAttribute('aria-valuetext', maxSelect.options[maximum].text)
-
+        const filtered =
+          minThumb.value !== minThumb.defaultValue ||
+          maxThumb.value !== maxThumb.defaultValue
+        reset.disabled = !filtered
+        if (save) {
+          try {
+            if (filtered)
+              sessionStorage.setItem(
+                key,
+                [grades[minimum], grades[maximum]].join(','),
+              )
+            else sessionStorage.removeItem(key)
+          } catch {
+            /* Private browsing may disable storage. */
+          }
+        }
+        const matches = (low: number, high: number) =>
+          low === -1 ? !filtered : high >= minimum && low <= maximum
+        let count = 0
+        for (const group of groups) {
+          const matched = group.ranges.filter(([low, high]) =>
+            matches(low, high),
+          ).length
+          group.count.textContent = String(matched)
+          group.element.hidden = !matched
+          count += matched
+        }
         routes.forEach((route) => {
           const grade = Number(route.dataset.gradeIndex)
           const upperGrade = Number(route.dataset.gradeEndIndex ?? grade)
-          // Ungraded routes belong to the full list and have no place on the slider.
-          const outsideRange =
-            grade === -1
-              ? minimum !== 0 || maximum !== lastGrade
-              : upperGrade < minimum || grade > maximum
-          route.classList.toggle('hidden', outsideRange)
+          const visible = matches(grade, upperGrade)
+          route.classList.toggle('hidden', !visible)
+          if (visible && route instanceof HTMLTableRowElement) count++
         })
+
+        output.value = output.dataset.template!.replace(
+          '{count}',
+          String(count),
+        )
+        empty.hidden = count !== 0
+        root
+          .querySelectorAll('[data-route-count]')
+          .forEach((el) => (el.textContent = String(count)))
+        root.toggleAttribute('data-filtered', filtered)
 
         // Keep the shared lower segments and link them to the first matching pitch.
         const supportedRoutes = new Map<string, string>()
@@ -172,61 +261,121 @@ const bounds = [
             delete pitch.dataset.supportedRoute
           }
         }
-      }
-
-      controls.addEventListener('input', ({ target }) => {
-        if (target === minThumb || target === minSelect) {
-          minThumb.valueAsNumber = Math.min(
-            target === minSelect
-              ? minSelect.selectedIndex
-              : minThumb.valueAsNumber,
-            maxThumb.valueAsNumber,
-          )
-        } else if (target === maxThumb || target === maxSelect) {
-          maxThumb.valueAsNumber = Math.max(
-            target === maxSelect
-              ? maxSelect.selectedIndex
-              : maxThumb.valueAsNumber,
-            minThumb.valueAsNumber,
+        // The hover overlay should trace only pitches still drawn on the topo.
+        for (const highlight of pitchHighlights) {
+          const number = highlight.dataset.highlightPitch!
+          highlight.classList.toggle(
+            'hidden',
+            !supportedRoutes.has(number) &&
+              mapRoutes.get(number)?.classList.contains('hidden'),
           )
         }
-        update()
+        if (save) root.dispatchEvent(new Event('grade-change'))
+      }
+
+      reset.addEventListener('click', () => {
+        minThumb.value = minThumb.defaultValue
+        maxThumb.value = maxThumb.defaultValue
+        update(true)
+      })
+      // On narrow screens a whole grade step can fall below the browser's
+      // touch drag threshold. Only handle short swipes the native range missed.
+      for (const thumb of [minThumb, maxThumb]) {
+        let start: PointerEvent | undefined
+        thumb.addEventListener('pointerdown', (event) => {
+          start =
+            event.pointerType === 'touch' && event.isPrimary ? event : undefined
+        })
+        thumb.addEventListener('input', () => (start = undefined))
+        thumb.addEventListener('pointercancel', () => (start = undefined))
+        thumb.addEventListener('pointerup', (event) => {
+          if (!start || start.pointerId !== event.pointerId) return
+          const dx = event.clientX - start.clientX
+          const dy = event.clientY - start.clientY
+          start = undefined
+          const step = (thumb.clientWidth - thumb.clientHeight) / steps
+          if (
+            Math.abs(dx) < Math.max(8, Math.abs(dy) * 2) ||
+            Math.round(Math.abs(dx) / step) !== 1
+          )
+            return
+          thumb.valueAsNumber += Math.sign(dx)
+          thumb.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+      }
+      controls.addEventListener('input', ({ target }) => {
+        if (minThumb.valueAsNumber > maxThumb.valueAsNumber) {
+          if (target === minThumb) minThumb.value = maxThumb.value
+          else maxThumb.value = minThumb.value
+        }
+        update(true)
       })
 
+      restore()
       update()
+      window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+          restore()
+          update()
+          root.dispatchEvent(new Event('grade-change'))
+        }
+      })
       controls.hidden = false
     })
 </script>
 
 <style>
   .grade-slider {
-    --thumb-size: 24px;
+    --thumb-size: 44px;
     --track-size: 4px;
     position: relative;
-    height: 44px;
+    margin-inline: var(--thumb-size);
+    height: calc(1.25rem + var(--thumb-size));
   }
 
-  .grade-slider__track {
+  .grade-slider::before,
+  .grade-slider__fill {
     position: absolute;
-    inset-inline: calc(var(--thumb-size) / 2);
-    top: 50%;
+    bottom: calc((var(--thumb-size) - var(--track-size)) / 2);
     height: var(--track-size);
-    translate: 0 -50%;
+  }
+
+  .grade-slider::before {
+    content: '';
+    inset-inline: calc(var(--thumb-size) / -2);
     background: var(--color-neutral-300);
   }
 
   .grade-slider__fill {
-    position: absolute;
-    inset: 0 calc(100% - var(--grade-to, 100%)) 0 var(--grade-from, 0%);
+    left: calc(var(--grade-from) - var(--thumb-size) / 2);
+    right: calc(100% - var(--grade-to) - var(--thumb-size) / 2);
     background: black;
+  }
+
+  /* Offset the ranges by one touch target so both handles remain draggable
+     even when the minimum and maximum are the same grade. */
+  [data-grade-value] {
+    width: var(--thumb-size);
+  }
+  [data-grade-value='min'] {
+    left: calc(var(--grade-from) - var(--thumb-size));
+  }
+  [data-grade-value='max'] {
+    left: var(--grade-to);
+  }
+  [data-grade-thumb='min'] {
+    left: calc(-1 * var(--thumb-size));
+  }
+  [data-grade-thumb='max'] {
+    left: 0;
   }
 
   .grade-slider__input {
     appearance: none;
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    bottom: 0;
+    width: calc(100% + var(--thumb-size));
+    height: var(--thumb-size);
     background: transparent;
     pointer-events: none;
   }
@@ -246,9 +395,10 @@ const bounds = [
     width: var(--thumb-size);
     height: var(--thumb-size);
     margin-top: calc((var(--track-size) - var(--thumb-size)) / 2);
-    border: 2px solid black;
+    border: 7px solid transparent;
     border-radius: 50%;
-    background: white;
+    background: white padding-box;
+    box-shadow: inset 0 0 0 2px black;
     cursor: grab;
     pointer-events: auto;
   }
@@ -257,9 +407,10 @@ const bounds = [
     box-sizing: border-box;
     width: var(--thumb-size);
     height: var(--thumb-size);
-    border: 2px solid black;
+    border: 7px solid transparent;
     border-radius: 50%;
-    background: white;
+    background: white padding-box;
+    box-shadow: inset 0 0 0 2px black;
     cursor: grab;
     pointer-events: auto;
   }
@@ -271,11 +422,11 @@ const bounds = [
 
   .grade-slider__input:focus-visible::-webkit-slider-thumb {
     outline: 2px solid black;
-    outline-offset: 2px;
+    outline-offset: -4px;
   }
 
   .grade-slider__input:focus-visible::-moz-range-thumb {
     outline: 2px solid black;
-    outline-offset: 2px;
+    outline-offset: -4px;
   }
 </style>

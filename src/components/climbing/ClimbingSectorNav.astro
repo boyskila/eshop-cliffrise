@@ -2,30 +2,59 @@
 import { getRelativeLocaleUrl } from 'astro:i18n'
 import { getLang, getTranslations } from '@utils/i18'
 
-interface Props {
-  current?: string
-}
+import {
+  climbingSectors,
+  gradeRange,
+  sectorGrades,
+} from '@data/climbingSectors'
+import ClimbingGradeFilter from './ClimbingGradeFilter.astro'
 
-const { current } = Astro.props
 const lang = getLang(Astro.params)
 const { climbingAreasPage: text } = getTranslations(Astro.params)
+const total = climbingSectors.reduce(
+  (count, sector) => count + sector.routeData.length,
+  0,
+)
 ---
 
-<nav aria-label={text.areaSelectorLabel} class="mt-8">
-  <ul class="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
-    {
-      Object.entries(text.areas).map(([id, { name }]) => (
-        <li>
-          <a
-            id={current ? undefined : `area-panel-${id}`}
-            href={getRelativeLocaleUrl(lang, `climbing-guide/${id}`)}
-            aria-current={current === id ? 'page' : undefined}
-            class="flex min-h-11 items-center justify-center bg-[#f5f5f5] px-2 py-3 text-center text-sm font-semibold text-neutral-700 hover:bg-neutral-200 aria-[current=page]:bg-black aria-[current=page]:text-white"
-          >
-            {name}
-          </a>
-        </li>
-      ))
-    }
-  </ul>
-</nav>
+<div data-grade-filter>
+  <div class="mb-6 max-w-lg">
+    <ClimbingGradeFilter {total} />
+  </div>
+  <nav aria-label={text.areaSelectorLabel}>
+    <ul class="grid gap-x-10 md:grid-cols-2 lg:grid-cols-3">
+      {
+        climbingSectors.map(({ id, routeData }) => {
+          const grades = sectorGrades(routeData)
+          const ranges = routeData.map(({ grade }) => {
+            const { gradeIndex, gradeEndIndex } = gradeRange(grade)
+            return [gradeIndex, gradeEndIndex ?? gradeIndex]
+          })
+          return (
+            <li
+              data-sector-grades={JSON.stringify(ranges)}
+              class="border-t border-neutral-300"
+            >
+              <a
+                href={getRelativeLocaleUrl(lang, `climbing-guide/${id}`)}
+                class="group flex items-center justify-between gap-3 px-1 py-5 hover:bg-neutral-50"
+              >
+                <div>
+                  <strong class="text-xl">{text.areas[id].name}</strong>
+                  <p class="mt-1 text-sm text-neutral-600">
+                    {text.routes} ·{' '}
+                    <span data-sector-count>{routeData.length}</span>{' '}
+                    <span class="mx-2 text-neutral-300">|</span> {grades.label}
+                  </p>
+                </div>
+                <span class="text-2xl" aria-hidden="true">
+                  →
+                </span>
+              </a>
+            </li>
+          )
+        })
+      }
+    </ul>
+  </nav>
+</div>

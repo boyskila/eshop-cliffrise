@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { setGrade } from './climbing-filter'
 
 const routeOnePoint = (route: SVGAElement) => {
   const matrix = route.getScreenCTM()
@@ -17,14 +18,67 @@ const blueWheelLowerPitchPoint = (pitch: SVGGElement) => {
 }
 
 test.describe('Climbing areas page', () => {
+  test('uses the full slider track for each sector’s grade limits', async ({
+    page,
+  }) => {
+    for (const [sector, low, high] of [
+      ['zaslona', '5a+', '8c+'],
+      ['blue-wheel', '5c', '8c'],
+      ['the-roofs', '7a+', '8b+'],
+      ['the-waterfall', '6a+', '7c+'],
+      ['kartelejka', '6a+', '8b'],
+      ['shkolata', '6a', '7b+'],
+    ]) {
+      await page.goto(`/en/climbing-guide/${sector}/`)
+      const filter = page.locator('[data-grade-controls]')
+      const values = filter.locator('[data-grade-value]')
+      await filter.getByRole('slider', { name: 'Minimum grade' }).press('Home')
+      await filter.getByRole('slider', { name: 'Maximum grade' }).press('End')
+      await expect(values).toHaveText([low, high])
+      await expect(filter.getByRole('button', { name: 'Reset' })).toBeDisabled()
+      const track = await filter.boundingBox()
+      const left = await values.first().boundingBox()
+      const right = await values.last().boundingBox()
+      expect(left!.x).toBeCloseTo(track!.x, 0)
+      expect(right!.x + right!.width).toBeCloseTo(track!.x + track!.width, 0)
+    }
+  })
+
+  test('limits saved grades to the sector without losing the original range', async ({
+    page,
+  }) => {
+    const values = page.locator('[data-grade-value]')
+    await page.goto('/en/climbing-guide/#sectors')
+    await expect(values).toHaveText(['5a+', '8c+'])
+    await setGrade(page, 'Minimum', '5c')
+    await setGrade(page, 'Maximum', '6b')
+    await page.goto('/en/climbing-guide/shkolata/')
+    await expect(values).toHaveText(['6a', '6b'])
+    await page.goto('/en/climbing-guide/the-roofs/')
+    await expect(values).toHaveText(['7a+', '8b+'])
+    await expect(page.locator('tbody tr:visible')).toHaveCount(16)
+    await page.goto('/en/climbing-guide/#sectors')
+    await expect(values).toHaveText(['5c', '6b'])
+    await setGrade(page, 'Maximum', '8b')
+    await setGrade(page, 'Minimum', '7a')
+    await page.goto('/en/climbing-guide/shkolata/')
+    await expect(values).toHaveText(['7a', '7b+'])
+    await page.getByRole('button', { name: 'Reset' }).click()
+    await expect(values).toHaveText(['6a', '7b+'])
+  })
+
   test('renders the localized climbing map and all routes', async ({
     page,
   }) => {
     await page.goto('/bg/climbing-guide/')
 
     await expect(
-      page.getByRole('heading', { name: 'Катерачни обекти', level: 1 }),
+      page.getByRole('heading', {
+        name: 'Катерачен гидовник за Тетевен',
+        level: 1,
+      }),
     ).toBeVisible()
+    await page.getByRole('button', { name: 'Сектори (6)' }).click()
     const sectors = page.getByRole('navigation', {
       name: 'Избери катерачен обект',
     })
@@ -68,10 +122,11 @@ test.describe('Climbing areas page', () => {
   test('shows and filters the interactive Roofs topo', async ({ page }) => {
     await page.goto('/en/climbing-guide/zaslona/')
 
-    const zaslonaLink = page.getByRole('link', { name: 'Zaslon', exact: true })
+    const menu = page.locator('[data-sector-menu] summary')
+    await menu.click()
+    const zaslonaLink = page.getByRole('link', { name: /^The Shelter/ })
     const nextAreaLink = page.getByRole('link', {
-      name: 'The Roofs',
-      exact: true,
+      name: /^The Roofs/,
     })
     const zaslonaPanel = page.locator('[data-area-detail="zaslona"]')
     const nextAreaPanel = page.locator('[data-area-detail="the-roofs"]')
@@ -83,7 +138,9 @@ test.describe('Climbing areas page', () => {
     await nextAreaLink.click()
 
     await expect(page).toHaveURL('/en/climbing-guide/the-roofs/')
+    await menu.click()
     await expect(nextAreaLink).toHaveAttribute('aria-current', 'page')
+    await menu.click()
     await expect(zaslonaPanel).toHaveCount(0)
     await expect(nextAreaPanel).toBeVisible()
     await expect(nextAreaPanel.locator('tbody tr:visible')).toHaveCount(16)
@@ -106,23 +163,37 @@ test.describe('Climbing areas page', () => {
     await expect(map.locator('[data-map-marker]:visible')).toHaveCount(16)
     await map.locator('[data-map-marker="7"]').hover()
     await expect(
-      map.getByRole('tooltip').locator('[data-preview-name]'),
+      page.locator('[data-selected-info]').locator('[data-preview-name]'),
     ).toHaveText(['6. Къкренски дъждобран', '7. Къкренски дъждобран ext.'])
-    await nextAreaPanel
-      .getByRole('combobox', { name: 'Maximum grade' })
-      .selectOption({
-        label: '7b',
-      })
+    await setGrade(page, 'Maximum', '7b')
     await expect(
       nextAreaPanel.locator('tbody tr:visible td:nth-child(3)'),
     ).toHaveText(['7b', '7b', '7a+'])
     await expect(map.locator('[data-map-route]:visible')).toHaveCount(3)
 
     await map.locator('[data-map-marker="4"]').click()
+    await expect(page.locator('#the-roofs-map-route-4')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+    await expect(page.locator('[data-previous-route]')).toBeDisabled()
+    await page.locator('[data-next-route]').click()
+    await expect(page.locator('#the-roofs-map-route-11')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+    await page.locator('[data-previous-route]').click()
+    await expect(page.locator('#the-roofs-map-route-4')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+    await page.getByRole('link', { name: 'View route' }).click()
     await expect(page.locator('#the-roofs-route-4')).toBeFocused()
 
+    await menu.click()
     await zaslonaLink.click()
     await expect(zaslonaPanel).toBeVisible()
+    await menu.click()
     await expect(zaslonaLink).toHaveAttribute('aria-current', 'page')
   })
 
@@ -133,8 +204,6 @@ test.describe('Climbing areas page', () => {
 
     const min = page.getByRole('slider', { name: 'Minimum grade' })
     const max = page.getByRole('slider', { name: 'Maximum grade' })
-    const minSelect = page.getByRole('combobox', { name: 'Minimum grade' })
-    const maxSelect = page.getByRole('combobox', { name: 'Maximum grade' })
     const rows = page.locator('[data-area-detail="zaslona"] tbody tr:visible')
     const map = page.locator('[data-route-overlay]:visible')
     const visibleLines = map.locator('[data-map-route]:visible')
@@ -154,8 +223,8 @@ test.describe('Climbing areas page', () => {
     await expect(visibleLines).toHaveCount(40)
     await expect(visibleMarkers).toHaveCount(40)
 
-    await minSelect.selectOption({ label: '6c+' })
-    await maxSelect.selectOption({ label: '7a' })
+    await setGrade(page, 'Minimum', '6c+')
+    await setGrade(page, 'Maximum', '7a')
     await expect(rows.first().getByRole('cell').first()).toHaveText('2')
     await expect(
       rows.filter({ has: page.getByRole('cell', { name: '7a', exact: true }) }),
@@ -182,7 +251,7 @@ test.describe('Climbing areas page', () => {
     await expect.poll(markerNumbers).toEqual(gradeSevenRoutes)
 
     await max.press('End')
-    await minSelect.selectOption({ label: '8c+' })
+    await min.press('End')
     await expect(rows.locator('td:nth-child(3)')).toHaveText(['8c+?', '8c+?'])
     await expect.poll(routeNumbers).toEqual(['30', '32'])
     await expect.poll(markerNumbers).toEqual(['30', '32'])
@@ -197,9 +266,11 @@ test.describe('Climbing areas page', () => {
     page,
   }) => {
     await page.goto('/en/climbing-guide/blue-wheel/')
+    await page.locator('[data-sector-menu] summary').click()
     await expect(
-      page.getByRole('link', { name: 'Blue Wheel', exact: true }),
+      page.getByRole('link', { name: /^Blue Wheel/ }),
     ).toHaveAttribute('aria-current', 'page')
+    await page.locator('[data-sector-menu] summary').click()
 
     const area = page.getByRole('region', { name: 'Blue Wheel' })
     const table = area.getByRole('table', {
@@ -235,27 +306,34 @@ test.describe('Climbing areas page', () => {
 
     await map.locator('[data-map-marker="1"]').hover()
     await expect(
-      map.getByRole('tooltip').locator('[data-preview-name]'),
+      page.locator('[data-selected-info]').locator('[data-preview-name]'),
     ).toHaveText(['1. Конан', '2. Конан ext.', '3. Конан - десен вариант'])
 
-    await area.getByRole('combobox', { name: 'Maximum grade' }).selectOption({
-      label: '6a',
-    })
+    await setGrade(page, 'Maximum', '6a')
     await expect(table.locator('tbody tr:visible')).toHaveCount(3)
     await expect(map.locator('[data-map-route]:visible')).toHaveCount(3)
     await expect(map.locator('[data-map-marker]:visible')).toHaveCount(3)
     await map.locator('[data-map-marker="1"]').hover()
     await expect(
-      map.getByRole('tooltip').locator('[data-preview-name]'),
+      page.locator('[data-selected-info]').locator('[data-preview-name]'),
     ).toHaveText(['1. Конан'])
 
     await map.locator('[data-map-marker="1"]').click()
+    await expect(page).toHaveURL(/#blue-wheel-map-route-1$/)
+    await page.getByRole('link', { name: 'View route' }).click()
     await expect(page).toHaveURL(/#blue-wheel-route-1$/)
     await expect(page.locator('#blue-wheel-route-1')).toBeFocused()
 
-    await page.getByRole('link', { name: 'Zaslon', exact: true }).click()
+    await page.locator('[data-sector-menu] summary').click()
+    await page.getByRole('link', { name: /^The Shelter/ }).click()
+    await expect(page.locator('[data-match-count]')).toHaveText(
+      '2 of 40 routes',
+    )
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
     await expect(
-      page.getByRole('region', { name: 'Zaslon' }).locator('tbody tr:visible'),
+      page
+        .getByRole('region', { name: 'The Shelter' })
+        .locator('tbody tr:visible'),
     ).toHaveCount(40)
   })
 
@@ -266,7 +344,9 @@ test.describe('Climbing areas page', () => {
     const map = page.locator('[data-climbing-map]')
     await map.scrollIntoViewIfNeeded()
 
-    const names = map.getByRole('tooltip').locator('[data-preview-name]')
+    const names = page
+      .locator('[data-selected-info]')
+      .locator('[data-preview-name]')
     const branches = [
       {
         number: 21,
@@ -363,14 +443,40 @@ test.describe('Climbing areas page', () => {
     ).toHaveCount(0)
   })
 
+  test('highlights only matching pitches of Naturalno izvisen and required lower pitches', async ({
+    page,
+  }) => {
+    await page.goto('/en/climbing-guide/blue-wheel/')
+    const map = page.locator('[data-climbing-map]')
+    const highlights = map.locator(
+      '[data-pitch-chain-highlight="28"] use:visible',
+    )
+    const names = page.locator('[data-route-details] [data-preview-name]')
+    await setGrade(page, 'Minimum', '6b')
+    await setGrade(page, 'Maximum', '6b')
+    await map.locator('[data-map-marker="28"]').hover()
+    await expect(names).toHaveText(['28. Натурално извисен L1'])
+    await expect(highlights).toHaveCount(1)
+    await expect(highlights.first()).toHaveAttribute('href', /#route-28$/)
+
+    await setGrade(page, 'Maximum', '8a')
+    await setGrade(page, 'Minimum', '8a')
+    await map.locator('[data-map-marker="29"]').hover()
+    await expect(names).toHaveText(['29. Натурално извисен L2'])
+    await expect(highlights).toHaveCount(2)
+    await expect(highlights.first()).toHaveAttribute('href', /#route-28$/)
+    await expect(highlights.last()).toHaveAttribute('href', /#route-29$/)
+    await page.locator('[data-reset]').click()
+    await map.locator('[data-map-marker="28"]').hover()
+    await expect(highlights).toHaveCount(3)
+  })
+
   test('keeps the lower pitches of matching Blue Wheel routes on the map', async ({
     page,
   }) => {
     await page.goto('/en/climbing-guide/blue-wheel/')
 
-    await page
-      .getByRole('combobox', { name: 'Minimum grade' })
-      .selectOption({ label: '8a+' })
+    await setGrade(page, 'Minimum', '8a+')
     const min = page.getByRole('slider', { name: 'Minimum grade' })
     await min.press('ArrowRight')
     await expect(min).toHaveAttribute('aria-valuetext', '8b')
@@ -404,7 +510,9 @@ test.describe('Climbing areas page', () => {
     await lowerPitch.scrollIntoViewIfNeeded()
     const point = await lowerPitch.evaluate(blueWheelLowerPitchPoint)
     await page.mouse.move(point.x, point.y)
-    const names = map.getByRole('tooltip').locator('[data-preview-name]')
+    const names = page
+      .locator('[data-selected-info]')
+      .locator('[data-preview-name]')
     await expect(names).toHaveText(['27. Четпром L3'])
     await expect(
       map.locator('[data-pitch-chain-highlight="25"]:visible use'),
@@ -413,7 +521,6 @@ test.describe('Climbing areas page', () => {
     await page.locator('#blue-wheel-route-27').getByRole('link').click()
     await expect(upperPitch).toBeFocused()
     await expect(page).toHaveURL(/#blue-wheel-map-route-27$/)
-    await page.keyboard.press('Escape')
     await expect(highlightedPitches).toHaveCount(2)
     await expect(highlightedPitches.nth(0)).toHaveAttribute(
       'href',
@@ -424,9 +531,7 @@ test.describe('Climbing areas page', () => {
       /#route-26$/,
     )
 
-    await page
-      .getByRole('combobox', { name: 'Maximum grade' })
-      .selectOption({ label: '8b' })
+    await setGrade(page, 'Maximum', '8b')
     await expect.poll(pitchNumbers).toEqual(['25', '26'])
 
     await min.press('Home')
@@ -474,13 +579,13 @@ test.describe('Climbing areas page', () => {
     const viewport = zoom.getByRole('region', { name: 'Climbing map viewer' })
     const image = zoom.locator('[data-climbing-map] img')
     const width = () =>
-      image.evaluate((img) => img.getBoundingClientRect().width)
+      image.evaluate((img) => Math.round(img.getBoundingClientRect().width))
     const zoomIn = zoom.getByRole('button', { name: 'Zoom in', exact: true })
     const zoomOut = zoom.getByRole('button', { name: 'Zoom out', exact: true })
     const fit = zoom.getByRole('button', { name: 'Fit map' })
     await expect(zoomIn).toBeEnabled()
-    await expect.poll(width).toBe(1980)
-    await expect(image).toHaveAttribute('sizes', '1980px')
+    await expect.poll(width).toBe(2112)
+    await expect(image).toHaveAttribute('sizes', '2112px')
     expect(await zoom.locator('[data-route-overlay]').boundingBox()).toEqual(
       await image.boundingBox(),
     )
@@ -540,13 +645,11 @@ test.describe('Climbing areas page', () => {
     await dragTowardEdge(0.2, 0.8)
     const imageLeft = () =>
       image.evaluate((mapImage) => mapImage.getBoundingClientRect().left)
-    await expect
-      .poll(imageLeft)
-      .toBeGreaterThanOrEqual(viewportBox.x - 1)
+    await expect.poll(imageLeft).toBeGreaterThanOrEqual(viewportBox.x - 1)
     await expect.poll(imageLeft).toBeLessThanOrEqual(viewportBox.x + 1)
 
     await page.mouse.wheel(0, 100)
-    await expect.poll(width).toBe(1980)
+    await expect.poll(width).toBe(2112)
 
     await zoomIn.click()
     await expect.poll(width).toBe(2200)
@@ -620,9 +723,7 @@ test.describe('Climbing areas page', () => {
         )
         .toBe(count)
 
-      await area.getByRole('combobox', { name: 'Maximum grade' }).selectOption({
-        label: maxGrade,
-      })
+      await setGrade(page, 'Maximum', maxGrade)
       const row = area.locator(`#${id}-route-${filteredRoute}`)
       await expect(rows).toHaveCount(1)
       await expect(row).toBeVisible()
@@ -631,6 +732,10 @@ test.describe('Climbing areas page', () => {
 
       await expect(map.locator('[data-map-route]:visible')).toHaveCount(1)
       await map.locator(`[data-map-marker="${filteredRoute}"]`).click()
+      await expect(page.locator('[data-selected-info]')).toBeVisible()
+      await expect(page.locator('[data-previous-route]')).toBeDisabled()
+      await expect(page.locator('[data-next-route]')).toBeDisabled()
+      await page.getByRole('link', { name: 'View route' }).click()
       await expect(row).toBeFocused()
     })
   }
@@ -722,18 +827,16 @@ test.describe('Climbing areas page', () => {
     await page.goto('/en/climbing-guide/shkolata/')
     const area = page.getByRole('region', { name: 'The School' })
     const row = area.locator('#shkolata-route-7')
-    const min = area.getByRole('combobox', { name: 'Minimum grade' })
-    const max = area.getByRole('combobox', { name: 'Maximum grade' })
-    await max.selectOption({ label: '7a' })
-    await min.selectOption({ label: '7a' })
+    await setGrade(page, 'Maximum', '7a')
+    await setGrade(page, 'Minimum', '7a')
     await expect(row).toBeVisible()
-    await min.selectOption({ label: '6c+' })
-    await max.selectOption({ label: '6c+' })
+    await setGrade(page, 'Minimum', '6c+')
+    await setGrade(page, 'Maximum', '6c+')
     await expect(row).toBeVisible()
     await expect(area.locator('[data-map-route="7"]:visible')).toHaveCount(1)
   })
 
-  test('previews a hovered line and jumps to its table row on click', async ({
+  test('previews on hover, pins on click and opens the table only on request', async ({
     page,
   }) => {
     await page.goto('/en/climbing-guide/zaslona/')
@@ -743,9 +846,11 @@ test.describe('Climbing areas page', () => {
       link.closest('[data-climbing-map]')?.scrollIntoView({ block: 'center' }),
     )
     const point = await route.evaluate(routeOnePoint)
+    const illustration = page.locator('[data-climbing-map] img')
+    const before = await illustration.boundingBox()
     await page.mouse.move(point.x, point.y)
 
-    const preview = page.getByRole('tooltip')
+    const preview = page.locator('[data-selected-info]')
     await expect(preview).toContainText('Отряд 13')
     await expect(preview).toContainText('7b+')
     await expect(preview).toContainText('30 m')
@@ -755,7 +860,23 @@ test.describe('Climbing areas page', () => {
       .poll(() => routeHit.evaluate((hit) => hit.matches(':hover')))
       .toBe(true)
 
+    expect(await illustration.boundingBox()).toEqual(before)
     await page.mouse.click(point.x, point.y)
+    await expect(page).toHaveURL(/#zaslona-map-route-1$/)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await expect(page.locator('[data-map-marker="1"]')).toHaveAttribute(
+      'data-highlighted',
+      '',
+    )
+    await expect(page.locator('[data-map-route="2"]')).toHaveCSS(
+      'opacity',
+      '0.3',
+    )
+    await page.locator('[data-map-marker="2"]').hover()
+    await expect(preview).toContainText('2. He must')
+    await page.mouse.move(1, 1)
+    await expect(preview).toContainText('1. Отряд 13')
+    await page.getByRole('link', { name: 'View route' }).click()
     await expect(page).toHaveURL(/#zaslona-route-1$/)
     await expect(page.locator('#zaslona-route-1')).toBeFocused()
     await expect(page.locator('#zaslona-route-1')).toBeInViewport()
@@ -774,21 +895,26 @@ test.describe('Climbing areas page', () => {
     await expect(page).toHaveURL(/#zaslona-map-route-1$/)
     await expect(route).toBeInViewport()
     await expect(route).toBeFocused()
-    await expect(route).toHaveCSS('--route-width', '10')
+    await expect(route).toHaveCSS('--route-width', '7')
 
     const nextRoute = page.locator('#zaslona-map-route-2')
     await page.locator('#zaslona-route-2').getByRole('link').press('Enter')
     await expect(page).toHaveURL(/#zaslona-map-route-2$/)
     await expect(nextRoute).toBeInViewport()
     await expect(nextRoute).toBeFocused()
-    await expect(nextRoute).toHaveCSS('--route-width', '10')
-    await expect(route).not.toHaveCSS('--route-width', '10')
+    await expect(nextRoute).toHaveCSS('--route-width', '7')
+    await expect(route).not.toHaveCSS('--route-width', '7')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-selected-info]')).toBeHidden()
+    await expect(page.locator('[data-pinned]')).toHaveCount(0)
+    await nextRoute.press('Enter')
+    await expect(nextRoute).toHaveAttribute('data-pinned', '')
   })
 
   test('previews both parts of a route with an extension', async ({ page }) => {
     await page.goto('/en/climbing-guide/zaslona/')
     const map = page.locator('[data-climbing-map]:visible')
-    const preview = map.getByRole('tooltip')
+    const preview = page.locator('[data-selected-info]')
     const names = preview.locator('[data-preview-name]')
     const grades = preview.locator('[data-preview-grade]')
     const bolts = preview.locator('[data-preview-bolts]')
@@ -825,9 +951,7 @@ test.describe('Climbing areas page', () => {
     ])
     await expect(grades).toHaveText(['6c+', '7c'])
 
-    await page.getByRole('combobox', { name: 'Maximum grade' }).selectOption({
-      label: '6c+',
-    })
+    await setGrade(page, 'Maximum', '6c+')
     await expect(map.locator('[data-map-route="21"]')).toBeHidden()
     await map.locator('[data-map-marker="20"]').hover()
     await expect(names).toHaveText(['20. Dusty boy'])
@@ -840,13 +964,89 @@ test.describe('Climbing areas page', () => {
       viewport: { width: 390, height: 844 },
     })
 
-    test('taps a retained lower line to preview and open the matching upper pitch', async ({
+    test('can drag either handle away from a single grade', async ({
+      page,
+    }) => {
+      await page.goto('/en/climbing-guide/zaslona/')
+      const filter = page.locator('[data-grade-controls]')
+      await expect(filter.getByRole('combobox')).toHaveCount(0)
+      const values = filter.locator('[data-grade-value]')
+      const session = await page.context().newCDPSession(page)
+      for (const bound of ['Minimum', 'Maximum'] as const) {
+        await setGrade(page, 'Minimum', '7a')
+        await setGrade(page, 'Maximum', '7a')
+        await expect(values).toHaveText(['7a', '7a'])
+        const index = bound === 'Minimum' ? 0 : 1
+        const label = await values.nth(index).boundingBox()
+        const slider = filter.getByRole('slider').nth(index)
+        const box = await slider.boundingBox()
+        const x = label!.x + label!.width / 2
+        const y = box!.y + box!.height / 2
+        const steps = await slider.evaluate(
+          (input: HTMLInputElement) => Number(input.max) - Number(input.min),
+        )
+        const delta = (box!.width - label!.width) / steps
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y }],
+        })
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: x + (index ? delta : -delta), y }],
+        })
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        })
+        await expect(values).toHaveText(index ? ['7a', '7a+'] : ['6c+', '7a'])
+      }
+      await filter.getByRole('button', { name: 'Reset' }).tap()
+      await expect(values).toHaveText(['5a+', '8c+'])
+      await expect(filter.locator('[data-match-count]')).toHaveText(
+        '40 of 40 routes',
+      )
+    })
+
+    test('chooses the nearer of two adjacent lines and clears on blank space', async ({
+      page,
+    }) => {
+      await page.goto('/en/climbing-guide/zaslona/')
+      const viewport = page.locator('[data-map-viewport]')
+      await viewport.evaluate((el) =>
+        el.scrollIntoView({ block: 'start', behavior: 'instant' }),
+      )
+      const overlay = page.locator('[data-route-overlay]')
+      // At y=325 routes 18 and 19 run about 26 source pixels apart.
+      for (const [x, number] of [
+        [1090, 18],
+        [1102, 19],
+      ]) {
+        const point = await overlay.evaluate((svg: SVGSVGElement, x) => {
+          const point = new DOMPoint(x, 325).matrixTransform(
+            svg.getScreenCTM()!,
+          )
+          return { x: point.x, y: point.y }
+        }, x)
+        await page.touchscreen.tap(point.x, point.y)
+        await expect(page.locator('[data-pinned]')).toHaveAttribute(
+          'data-map-route',
+          String(number),
+        )
+      }
+      await page.locator('[data-map-zoom-fit]').tap()
+      await viewport.evaluate((el) =>
+        el.scrollIntoView({ block: 'start', behavior: 'instant' }),
+      )
+      await page.touchscreen.tap(60, 290)
+      await expect(page.locator('[data-selected-info]')).toBeHidden()
+      await expect(page.locator('[data-highlighted]')).toHaveCount(0)
+    })
+
+    test('selects a matching upper pitch from a retained lower line', async ({
       page,
     }) => {
       await page.goto('/en/climbing-guide/blue-wheel/')
-      await page
-        .getByRole('combobox', { name: 'Minimum grade' })
-        .selectOption({ label: '8b' })
+      await setGrade(page, 'Minimum', '8b')
       const lowerPitch = page.locator('[data-supporting-pitch="25"]')
       await lowerPitch.evaluate((pitch) =>
         pitch.scrollIntoView({ block: 'center', inline: 'center' }),
@@ -855,9 +1055,9 @@ test.describe('Climbing areas page', () => {
 
       await page.touchscreen.tap(point.x, point.y)
       await expect(
-        page.getByRole('tooltip').locator('[data-preview-name]'),
+        page.locator('[data-selected-info]').locator('[data-preview-name]'),
       ).toHaveText(['27. Четпром L3'])
-      await page.touchscreen.tap(point.x, point.y)
+      await page.getByRole('link', { name: 'View route' }).tap()
       await expect(page.locator('#blue-wheel-route-27')).toBeFocused()
     })
 
@@ -911,27 +1111,65 @@ test.describe('Climbing areas page', () => {
       await zoomOut.tap()
       await expect.poll(imageWidth).toBeLessThan(pinchedWidth)
       await expect(zoom).toBeVisible()
-      await expect(zoom.getByRole('tooltip')).toBeHidden()
+      await expect(page.locator('[data-selected-info]')).toBeHidden()
     })
 
-    test('previews on first tap and goes to the route from the zoomed map on the second', async ({
+    test('keeps a tapped route pinned through panning and zooming until View route', async ({
       page,
     }) => {
       await page.goto('/en/climbing-guide/zaslona/')
       const zoom = page.locator('#zaslona-map-zoom')
       const route = zoom.getByRole('link', { name: '1. Отряд 13', exact: true })
+      // Pan to the leftmost routes before tapping. Native scrolling alone
+      // cannot move a transformed SVG beyond its left clipping boundary.
+      const viewport = zoom.locator('[data-map-viewport]')
+      await viewport.focus()
+      for (let i = 0; i < 10; i++) await viewport.press('ArrowLeft')
+      await expect(route).toBeInViewport()
       await route.evaluate((line) =>
         line.scrollIntoView({ block: 'center', inline: 'center' }),
       )
       const point = await route.evaluate(routeOnePoint)
 
       await page.touchscreen.tap(point.x, point.y)
-      await expect(zoom.getByRole('tooltip')).toContainText('Отряд 13')
+      await expect(page.locator('[data-selected-info]')).toContainText(
+        'Отряд 13',
+      )
       await expect(route).toHaveAttribute('data-highlighted', '')
       await expect(page).not.toHaveURL(/#zaslona-route-1$/)
 
-      await page.touchscreen.tap(point.x, point.y)
-      await expect(zoom.getByRole('tooltip')).toBeHidden()
+      await expect(page).toHaveURL(/#zaslona-map-route-1$/)
+      const session = await page.context().newCDPSession(page)
+      const start = await route.evaluate(routeOnePoint)
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [start],
+      })
+      for (const shift of [30, 60, 90]) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: start.x - shift, y: start.y }],
+        })
+      }
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+      await session.detach()
+      await expect
+        .poll(async () => (await route.evaluate(routeOnePoint)).x)
+        .toBeLessThan(start.x - 30)
+      await expect(route).toHaveAttribute('data-pinned', '')
+      await zoom.locator('[data-map-zoom-out]').tap()
+      await expect(page.locator('[data-selected-info]')).toContainText(
+        'Отряд 13',
+      )
+      await page.getByRole('button', { name: 'Next', exact: true }).tap()
+      await expect(page).toHaveURL(/#zaslona-map-route-2$/)
+      await page.getByRole('button', { name: 'Previous', exact: true }).tap()
+      await expect(page).toHaveURL(/#zaslona-map-route-1$/)
+      await page.getByRole('link', { name: 'View route' }).tap()
+      await expect(page.locator('[data-selected-info]')).toBeHidden()
       await expect(page).toHaveURL(/#zaslona-route-1$/)
       await expect(page.locator('#zaslona-route-1')).toBeFocused()
       await expect(page.locator('#zaslona-route-1')).toBeInViewport()

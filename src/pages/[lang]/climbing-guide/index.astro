@@ -1,4 +1,10 @@
 ---
+import ClimbingSectorNav from '@components/climbing/ClimbingSectorNav.astro'
+import {
+  approachParking,
+  valleyParking,
+  climbingSectors,
+} from '@data/climbingSectors'
 import { Image } from 'astro:assets'
 import { getRelativeLocaleUrl } from 'astro:i18n'
 import englishMap from '@assets/images/climbing-guide/teteven-map-en.webp'
@@ -18,7 +24,10 @@ const {
   climbingAreasPage,
   seo,
 } = getTranslations(Astro.params)
-const areaUrl = getRelativeLocaleUrl(lang, 'climbing-guide')
+const total = climbingSectors.reduce(
+  (count, sector) => count + sector.routeData.length,
+  0,
+)
 const mapArtwork = lang === 'bg' ? bulgarianMap : englishMap
 const labelArtwork =
   lang === 'bg'
@@ -56,19 +65,15 @@ const sectors = sectorCrops.map(([id, crop]) => ({
 }))
 
 const landmarkCrops = [
-  [
-    'approachParking',
-    [439, 344, 122, 53],
-    'https://maps.app.goo.gl/DZQboe1eRzZiDrLP9',
-  ],
-  [
-    'valleyParking',
-    [1536, 752, 115, 56],
-    'https://maps.app.goo.gl/KYj4GiQrfgE7Q34i9',
-  ],
+  ['approachParking', [439, 344, 122, 53], approachParking.url],
+  ['valleyParking', [1536, 752, 115, 56], valleyParking.url],
   ['stadium', [601, 518, 157, 61], 'https://maps.app.goo.gl/Bw2MYeQRn7d7EpnVA'],
   ['centre', [162, 756, 119, 65], 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8'],
-  ['shelter', [860, 419, 184, 79], 'https://maps.app.goo.gl/ofe5ph1Hp81nbxWA8'],
+  [
+    'shelter',
+    [860, 419, 184, 79],
+    'https://www.google.com/maps/search/?api=1&query=Заслон+Опасният+зъб+Тетевен',
+  ],
 ] as const
 
 const landmarks = landmarkCrops.map(([id, crop, href]) => ({
@@ -87,16 +92,41 @@ const links = [...sectors, ...landmarks]
   description={seo.climbingGuide.description.replace('{area}', text.place)}
   showHero={false}
 >
-  <section class="mx-auto max-w-[1296px] px-5 py-10 md:px-10 lg:px-0 lg:py-14">
+  <section class="mx-auto max-w-[1296px] px-5 py-7 md:px-10 xl:px-5 lg:py-10">
     <h1
       class="nafta-brush text-4xl uppercase leading-tight md:text-5xl lg:text-6xl"
     >
       {text.title}
     </h1>
-    <p class="mt-3 max-w-2xl text-sm md:text-base">{text.projectIntro}</p>
-    <p class="mt-3 max-w-2xl text-sm md:text-base">{text.intro}</p>
-
-    <div class="mt-6">
+    <div class="mt-2 flex flex-wrap items-center justify-between gap-4">
+      <p class="text-lg font-semibold">
+        {
+          climbingAreasPage.guideSummary
+            .replace('{sectors}', String(sectors.length))
+            .replace('{routes}', String(total))
+        }
+      </p>
+      <div
+        data-guide-switch
+        hidden
+        role="group"
+        aria-label={climbingAreasPage.view}
+        class="grid w-full grid-cols-2 rounded-sm bg-neutral-100 p-1 sm:w-80"
+      >
+        <button type="button" aria-controls="guide-map" aria-pressed="true"
+          >{climbingAreasPage.map}</button
+        >
+        <button type="button" aria-controls="sectors" aria-pressed="false"
+          >{climbingAreasPage.sectors} ({sectors.length})</button
+        >
+      </div>
+    </div>
+    <div id="sectors" class="mt-5">
+      <p class="text-sm text-neutral-600">{climbingAreasPage.filterHint}</p>
+      <ClimbingSectorNav />
+    </div>
+    <div id="guide-map" class="mt-5">
+      <p class="mb-4 text-sm md:text-base">{text.intro}</p>
       <ClimbingMapZoom
         id="teteven-map-zoom"
         text={climbingAreasPage}
@@ -199,10 +229,62 @@ const links = [...sectors, ...landmarks]
         </figure>
       </ClimbingMapZoom>
     </div>
+    <p class="mt-8 max-w-2xl text-sm text-neutral-600 md:text-base">
+      {text.projectIntro}
+    </p>
   </section>
 </MainLayout>
 
+<script>
+  const toggle = document.querySelector<HTMLElement>('[data-guide-switch]')!
+  const buttons = toggle.querySelectorAll('button')
+  const showView = () => {
+    const target = location.hash === '#sectors' ? 'sectors' : 'guide-map'
+    for (const button of buttons) {
+      const id = button.getAttribute('aria-controls')!
+      document.getElementById(id)!.hidden = id !== target
+      button.setAttribute('aria-pressed', String(id === target))
+    }
+    window.dispatchEvent(new Event('resize'))
+  }
+  for (const button of buttons)
+    button.addEventListener('click', () => {
+      const list = button.getAttribute('aria-controls') === 'sectors'
+      history.replaceState(
+        null,
+        '',
+        location.pathname + location.search + (list ? '#sectors' : ''),
+      )
+      showView()
+    })
+  toggle.hidden = false
+  showView()
+  window.addEventListener('hashchange', showView)
+  // Older printed and shared links used fragments on the overview.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(
+    '#sectors nav a',
+  )) {
+    const id = link.pathname.split('/').filter(Boolean).pop()
+    if (location.hash === '#area-panel-' + id) location.replace(link.href)
+    if (
+      location.hash.startsWith('#' + id + '-route-') ||
+      location.hash.startsWith('#' + id + '-map-route-')
+    )
+      location.replace(link.href + location.hash)
+  }
+</script>
+
 <style>
+  [data-guide-switch] button {
+    min-height: 44px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  [data-guide-switch] button[aria-pressed='true'] {
+    background: black;
+    color: white;
+    border-radius: 2px;
+  }
   .guide-label {
     cursor: pointer;
   }

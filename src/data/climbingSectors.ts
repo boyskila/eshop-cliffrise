@@ -64,3 +64,47 @@ export const climbingSectors = [
     },
   },
 ] as const
+
+export const approachParking = {
+  url: 'https://maps.app.goo.gl/DZQboe1eRzZiDrLP9',
+  coordinates: '42.911331, 24.258249',
+}
+export const valleyParking = {
+  url: 'https://maps.app.goo.gl/KYj4GiQrfgE7Q34i9',
+  coordinates: '42.924524, 24.242496',
+}
+export const parkingFor = (id: string) =>
+  id === 'zaslona' || id === 'blue-wheel' ? approachParking : valleyParking
+
+const gradeParts = (grade: string) =>
+  grade
+    .split('/')
+    .map((part) => part.trim().replace(/\?$/, ''))
+    .filter(Boolean)
+
+export const guideGrades = [
+  ...new Set(
+    climbingSectors.flatMap(({ routeData }) =>
+      routeData.flatMap(({ grade }) => gradeParts(grade)),
+    ),
+  ),
+].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+
+export function gradeRange(grade: string) {
+  const values = gradeParts(grade).map((value) => guideGrades.indexOf(value))
+  return { gradeIndex: values[0] ?? -1, gradeEndIndex: values[1] }
+}
+
+export function sectorGrades(routes: readonly { grade: string }[]) {
+  const grades = routes
+    .flatMap((route) => route.grade.split('/'))
+    .filter((g) => g !== '?')
+  const sorted = grades.sort(
+    (a, b) => gradeRange(a).gradeIndex - gradeRange(b).gradeIndex,
+  )
+  return {
+    min: gradeRange(sorted[0]).gradeIndex,
+    max: gradeRange(sorted[sorted.length - 1]).gradeIndex,
+    label: `${sorted[0]} – ${sorted[sorted.length - 1]}`,
+  }
+}
