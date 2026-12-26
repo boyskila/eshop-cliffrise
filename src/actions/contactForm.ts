@@ -21,16 +21,15 @@ export const contact = defineAction({
   accept: 'form',
   input: contactFormSchema,
 
-  handler: async ({
-    name,
-    email,
-    message,
-  }: z.output<typeof contactFormSchema>): Promise<{ success: true }> => {
+  handler: async (
+    { name, email, message }: z.output<typeof contactFormSchema>,
+    { request },
+  ): Promise<{ success: true }> => {
     const safeName = escapeHtml(name)
     const safeEmail = escapeHtml(email)
     const safeMessage = formatMultilineHtml(message)
     try {
-      const result = await emailService.get().send({
+      const result = await emailService.get(request).send({
         from: OWNER_EMAIL,
         to: OWNER_EMAIL,
         replyTo: email,

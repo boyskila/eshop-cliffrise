@@ -1,25 +1,22 @@
 import type { EmailService } from '@types'
-import { FakeEmailService } from './FakeEmailService'
+import { fakeEmailService } from './FakeEmailService'
 import { ResendEmailService } from './ResendEmailService'
 import { isTestMode } from '@utils/func'
 import { RESEND_API_KEY } from 'astro:env/server'
 
-export { sentEmails, clearSentEmails } from './FakeEmailService'
-
 class EmailServiceSingleton {
   private static instance: EmailService | null = null
 
-  static getInstance(): EmailService {
+  static getInstance(request: Request): EmailService {
     if (EmailServiceSingleton.instance) {
       return EmailServiceSingleton.instance
     }
 
     if (isTestMode) {
-      EmailServiceSingleton.instance = new FakeEmailService()
-    } else {
-      EmailServiceSingleton.instance = new ResendEmailService(RESEND_API_KEY)
+      return fakeEmailService(request)
     }
-    return EmailServiceSingleton.instance as any
+    EmailServiceSingleton.instance = new ResendEmailService(RESEND_API_KEY)
+    return EmailServiceSingleton.instance
   }
 
   static setInstance(service: EmailService): void {
@@ -32,7 +29,7 @@ class EmailServiceSingleton {
 }
 
 export const emailService = {
-  get: () => EmailServiceSingleton.getInstance(),
+  get: (request: Request) => EmailServiceSingleton.getInstance(request),
   set: (service: EmailService) => EmailServiceSingleton.setInstance(service),
   reset: () => EmailServiceSingleton.resetInstance(),
 }
