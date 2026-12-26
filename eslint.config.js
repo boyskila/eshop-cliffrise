@@ -11,6 +11,8 @@ export default tseslint.config(
       '.astro/',
       'dist/',
       'dist-playwright/',
+      'coverage/',
+      '.nyc_output/',
       'node_modules/',
       'playwright-report/',
       'test-results/',
