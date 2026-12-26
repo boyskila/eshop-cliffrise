@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { expect, test as base, type Locator, type Page } from '@playwright/test'
+import { expect, mergeTests, test as base, type Locator, type Page } from '@playwright/test'
+import { test as emailTest } from './email-fixtures'
 
 declare global {
   interface Window {
@@ -123,3 +124,5 @@ export const test = base.extend({
       )
     },
 })
+
+export const contactTest = mergeTests(test, emailTest)
