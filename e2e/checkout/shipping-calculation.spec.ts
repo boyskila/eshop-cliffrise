@@ -1,4 +1,11 @@
-import { test, expect, type Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  gotoAndWaitForCart,
+  waitForActionResponse,
+  waitForHydration,
+  type Page,
+} from '../fixtures'
 
 const BOURGAS_OFFICE_ID = 115
 const BOURGAS_OFFICE_NAME = 'БУРГАС - ИВАН БОГОРОВ'
@@ -6,20 +13,15 @@ const BOURGAS_OFFICE_NAME = 'БУРГАС - ИВАН БОГОРОВ'
 const PRODUCT_URL = '/en/products/1/'
 
 const addProductFromProductPage = async (page: Page) => {
-  await page.goto(PRODUCT_URL)
+  await gotoAndWaitForCart(page, PRODUCT_URL)
+  const add = page.getByRole('button', { name: /add chunky chalk.*to cart/i })
+  await waitForHydration(add)
+  await Promise.all([waitForActionResponse(page, 'addToCart'), add.click()])
 
-  const addResponsePromise = page.waitForResponse(
-    (response) =>
-      response.url().includes('_actions/addToCart') &&
-      response.request().method() === 'POST',
-  )
-
-  await page.getByRole('button', { name: /add chunky chalk.*to cart/i }).click()
-
-  const addResponse = await addResponsePromise
-  expect(addResponse.ok()).toBeTruthy()
-
-  return page.locator('header').getByRole('button', { name: /shopping cart/i })
+  return page.getByRole('button', {
+    name: 'Shopping cart with 1 item',
+    exact: true,
+  })
 }
 
 const openCartAndProceedToShipping = async (page: Page) => {
@@ -35,10 +37,25 @@ const openCartAndProceedToShipping = async (page: Page) => {
   })
   await expect(checkoutButton).toBeVisible()
   await expect(checkoutButton).toBeEnabled()
+  await checkoutButton.click()
+  await expect(page).toHaveURL('/en/checkout/shipping/')
+}
+
+const continueToPayment = (page: Page) =>
+  page.getByRole('button', { name: /continue to payment/i })
+
+const submitShipping = async (page: Page) => {
   await Promise.all([
-    page.waitForURL('**/checkout/shipping/**'),
-    checkoutButton.click(),
+    waitForActionResponse(page, 'saveShipping'),
+    continueToPayment(page).click(),
   ])
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/en/checkout/' &&
+      /^cs_test_[a-zA-Z0-9]+$/.test(url.searchParams.get('session_id') ?? ''),
+    { timeout: 15000 },
+  )
+  await expect(page.getByText('Shipping:')).toBeVisible()
 }
 
 const selectOffice = (page: Page, officeId: number, officeName: string) =>
@@ -64,7 +81,7 @@ test.describe('Checkout - Shipping', () => {
 
   test('back to shop returns to checkout origin page', async ({ page }) => {
     await openCartAndProceedToShipping(page)
-    await page.locator('#back-to-shop').click()
+    await page.getByRole('link', { name: /continue shopping/i }).click()
 
     await expect(page).toHaveURL(new RegExp(`${PRODUCT_URL}$`))
   })
@@ -80,7 +97,7 @@ test.describe('Checkout - Shipping', () => {
     await page.goto('/en/checkout/shipping/')
     await expect(page.locator('#shipping-form')).toBeVisible()
 
-    await page.locator('#back-to-shop').click()
+    await page.getByRole('link', { name: /continue shopping/i }).click()
 
     await expect(page).toHaveURL(/\/en\/products\/$/)
   })
@@ -106,9 +123,10 @@ test.describe('Checkout - Shipping', () => {
 
 test.describe('Checkout - Shipping form', () => {
   test.beforeEach(async ({ page }) => {
-    await page.request.post('/_actions/addToCart/', {
+    const addResponse = await page.request.post('/_actions/addToCart/', {
       data: { productId: '1', lang: 'en', quantity: 1 },
     })
+    expect(addResponse.ok()).toBe(true)
     await page.goto('/en/checkout/shipping/')
     await expect(page.locator('#shipping-form')).toBeVisible()
   })
@@ -116,7 +134,7 @@ test.describe('Checkout - Shipping form', () => {
   test('shows validation error when submitting without selecting an office', async ({
     page,
   }) => {
-    await page.locator('#shipping-submit').click()
+    await continueToPayment(page).click()
 
     await expect(page.locator('#error-office')).toBeVisible()
   })
@@ -139,17 +157,8 @@ test.describe('Checkout - Shipping form', () => {
   test('persists selected office in the checkout session after continuing', async ({
     page,
   }) => {
-    const saveResponse = page.waitForResponse(
-      (response) =>
-        response.url().includes('_actions/saveShipping') &&
-        response.request().method() === 'POST',
-    )
-
     await selectOffice(page, BOURGAS_OFFICE_ID, BOURGAS_OFFICE_NAME)
-    const checkoutRedirect = page.waitForURL(/\/en\/checkout\/(?:\?|$)/)
-    await page.locator('#shipping-submit').click()
-    expect((await saveResponse).ok()).toBeTruthy()
-    await checkoutRedirect
+    await submitShipping(page)
 
     await page.goto('/en/checkout/shipping/', {
       waitUntil: 'domcontentloaded',
@@ -167,7 +176,7 @@ test.describe('Checkout - Shipping form', () => {
     await selectOffice(page, BOURGAS_OFFICE_ID, BOURGAS_OFFICE_NAME)
     await expect(page.locator('#office-selected-state')).toBeVisible()
 
-    await page.locator('#speedy-change').click()
+    await page.getByRole('button', { name: 'Change', exact: true }).click()
 
     await expect(page.locator('[data-office-search]')).toBeVisible()
     await expect(page.locator('#office-selected-state')).toBeHidden()
@@ -176,7 +185,7 @@ test.describe('Checkout - Shipping form', () => {
   test('selecting an office clears the office validation error', async ({
     page,
   }) => {
-    await page.locator('#shipping-submit').click()
+    await continueToPayment(page).click()
     await expect(page.locator('#error-office')).toBeVisible()
 
     await selectOffice(page, BOURGAS_OFFICE_ID, BOURGAS_OFFICE_NAME)
@@ -189,9 +198,6 @@ test.describe('Checkout - Shipping form', () => {
   }) => {
     await selectOffice(page, BOURGAS_OFFICE_ID, BOURGAS_OFFICE_NAME)
 
-    await page.locator('#shipping-submit').click()
-
-    await page.waitForURL('**/checkout/**', { timeout: 15000 })
-    expect(page.url()).toContain('/en/checkout/')
+    await submitShipping(page)
   })
 })
