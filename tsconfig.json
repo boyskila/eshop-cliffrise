@@ -4,6 +4,8 @@
   "exclude": [
     "dist",
     "dist-playwright",
+    "coverage",
+    ".nyc_output",
     "playwright-report",
     "test-results",
     "node_modules"
