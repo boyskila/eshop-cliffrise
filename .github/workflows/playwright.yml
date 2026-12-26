@@ -5,6 +5,26 @@ on:
     branches: [main]
   pull_request:
     branches: [main, release]
+
+env:
+  # Dummy provider values — these cannot activate in production. They mirror
+  # playwright.config.ts so tests run without real credentials.
+  PLAYWRIGHT_TEST: 'true'
+  PUBLIC_GOOGLE_ANALYTICS_ID: 'G-TEST'
+  PUBLIC_TURNSTILE_SITE_KEY: 'playwright'
+  SITE_URL: 'http://127.0.0.1:4321'
+  STRIPE_SECRET_KEY: 'sk_test_510000000000000000000000000000'
+  STRIPE_PUBLIC_KEY: 'pk_test_510000000000000000000000000000'
+  STRIPE_WEBHOOK_SECRET: 'whsec_local'
+  STRIPE_SHIPPING_RATE_STANDARD: 'shr_standard'
+  STRIPE_SHIPPING_RATE_FREE: 'shr_free'
+  SPEEDY_USERNAME: 'playwright'
+  SPEEDY_PASSWORD: 'playwright'
+  RESEND_API_KEY: 're_local'
+  RESEND_TEMPLATE_ID: 'order-confirmation'
+  OWNER_EMAIL: 'CliffRise <hello@cliffrise.com>'
+  BCC_EMAIL: 'rise@cliffrise.com'
+
 jobs:
   test:
     timeout-minutes: 60
