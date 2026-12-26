@@ -1,11 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from '../fixtures'
 import { submitContactAction } from './helpers'
 
 test.describe('Contact Form Modal - Validation', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/en/')
-  })
-
   test.afterEach(async ({ request }) => {
     await request.get('/api/test/delete-emails/')
   })
