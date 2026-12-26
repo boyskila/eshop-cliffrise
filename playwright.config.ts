@@ -24,6 +24,6 @@ export default defineConfig({
     command:
       "node -e \"require('node:fs').rmSync('dist-playwright', { recursive: true, force: true })\" && cross-env PLAYWRIGHT_TEST=true PUBLIC_GOOGLE_ANALYTICS_ID=G-TEST npx astro build --mode test --force && cross-env PLAYWRIGHT_TEST=true node --env-file-if-exists=.env --env-file-if-exists=.env.test ./node_modules/astro/bin/astro.mjs preview --mode test --host 127.0.0.1 --port 4321",
     url: `http://127.0.0.1:4321`,
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.VITE_COVERAGE !== 'true',
   },
 })
