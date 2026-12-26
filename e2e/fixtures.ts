@@ -1,6 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { expect, mergeTests, test as base, type Locator, type Page } from '@playwright/test'
+import {
+  expect,
+  mergeTests,
+  test as base,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 import { test as emailTest } from './email-fixtures'
 
 declare global {
@@ -56,73 +62,79 @@ export const gotoAndWaitForCart = async (page: Page, url: string) => {
   )
 }
 
+export const blockExternalRequests = (
+  page: Page,
+  baseURL: string | undefined,
+) =>
+  page.context().route(
+    (url) => url.origin !== baseURL,
+    (route) => route.abort('blockedbyclient'),
+  )
+
 export const test = base.extend({
   page: async ({ page, baseURL }, use, testInfo) => {
-      // Page-level Turnstile and Analytics stubs take precedence.
-      await page.context().route(
-        (url) => url.origin !== baseURL,
-        (route) => route.abort('blockedbyclient'),
-      )
-      if (isCoverageEnabled) {
-        await page.addInitScript(() => {
-          const storageKey = '__playwright_coverage__'
-          const savedCoverage = window.sessionStorage.getItem(storageKey)
+    // Page-level Turnstile and Analytics stubs take precedence.
+    await blockExternalRequests(page, baseURL)
+    if (isCoverageEnabled) {
+      await page.addInitScript(() => {
+        const storageKey = '__playwright_coverage__'
+        const savedCoverage = window.sessionStorage.getItem(storageKey)
 
-          if (savedCoverage) {
-            Object.defineProperty(window, '__coverage__', {
-              value: JSON.parse(savedCoverage),
-              configurable: true,
-              writable: true,
-            })
-          }
-
-          window.addEventListener('pagehide', () => {
-            if (window.__coverage__) {
-              window.sessionStorage.setItem(
-                storageKey,
-                JSON.stringify(window.__coverage__),
-              )
-            }
+        if (savedCoverage) {
+          Object.defineProperty(window, '__coverage__', {
+            value: JSON.parse(savedCoverage),
+            configurable: true,
+            writable: true,
           })
+        }
+
+        window.addEventListener('pagehide', () => {
+          if (window.__coverage__) {
+            window.sessionStorage.setItem(
+              storageKey,
+              JSON.stringify(window.__coverage__),
+            )
+          }
         })
-      }
+      })
+    }
 
-      await use(page)
+    await use(page)
 
-      if (!isCoverageEnabled) {
-        return
-      }
+    if (!isCoverageEnabled) {
+      return
+    }
 
-      if (page.isClosed()) {
-        return
-      }
+    if (page.isClosed()) {
+      return
+    }
 
-      const coverage = await readPageCoverage(page)
+    const coverage = await readPageCoverage(page)
 
-      if (!coverage) {
-        return
-      }
+    if (!coverage) {
+      return
+    }
 
-      const reportableCoverage = Object.fromEntries(
-        Object.entries(coverage).filter(
-          ([sourcePath]) => !sourcePath.includes('.astro?astro'),
-        ),
-      )
+    const reportableCoverage = Object.fromEntries(
+      Object.entries(coverage).filter(
+        ([sourcePath]) => !sourcePath.includes('.astro?astro'),
+      ),
+    )
 
-      if (Object.keys(reportableCoverage).length === 0) {
-        return
-      }
+    if (Object.keys(reportableCoverage).length === 0) {
+      return
+    }
 
-      const coverageDirectory = path.resolve('.nyc_output')
-      await mkdir(coverageDirectory, { recursive: true })
-      await writeFile(
-        path.join(
-          coverageDirectory,
-          `${testInfo.testId}-${testInfo.retry}.json`,
-        ),
-        JSON.stringify(reportableCoverage),
-      )
-    },
+    const coverageDirectory = path.resolve('.nyc_output')
+    await mkdir(coverageDirectory, { recursive: true })
+    await writeFile(
+      path.join(
+        coverageDirectory,
+        `${testInfo.testId}-${testInfo.repeatEachIndex}-${testInfo.retry}.json`,
+      ),
+      JSON.stringify(reportableCoverage),
+    )
+  },
 })
 
 export const contactTest = mergeTests(test, emailTest)
