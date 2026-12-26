@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 
 const getPanel = (page: Page, year: '2025' | '2026') =>
   page.locator(`.overflow-x-hidden > [data-year-panel="${year}"]`)

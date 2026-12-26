@@ -5,12 +5,14 @@ import { DEFAULT_LANG, SUPPORTED_LANGS } from './src/constants'
 import solidJs from '@astrojs/solid-js'
 import sitemap from '@astrojs/sitemap'
 import { loadEnv } from 'vite'
+import istanbul from 'vite-plugin-istanbul'
 import { getCanonicalSiteUrl, normalizeSiteUrl } from './src/utils/siteUrls'
 
 const modeFlagIndex = process.argv.indexOf('--mode')
 const mode =
   modeFlagIndex >= 0 ? process.argv[modeFlagIndex + 1] : process.env.NODE_ENV
 const isPlaywrightTest = process.env.PLAYWRIGHT_TEST === 'true'
+const isCoverageBuild = isPlaywrightTest && process.env.VITE_COVERAGE === 'true'
 const resolvedMode = isPlaywrightTest ? 'test' : (mode ?? 'production')
 const isTestMode = resolvedMode === 'test'
 const outputDirectory = isTestMode ? './dist-playwright' : './dist'
@@ -127,7 +129,19 @@ export default defineConfig({
     validateSecrets: true,
   },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [
+      ...(isCoverageBuild
+        ? [
+            istanbul({
+              include: ['src/**/*'],
+              extension: ['.js', '.ts', '.tsx', '.astro'],
+              forceBuildInstrument: true,
+            }),
+          ]
+        : []),
+      tailwindcss(),
+    ],
+    build: isCoverageBuild ? { sourcemap: true } : {},
     server: {
       host: true,
       allowedHosts: ['rise.cliffrise.com'],
