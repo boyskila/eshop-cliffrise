@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   escapeHtml,
-  formatPriceWithBgn,
   isPresent,
   isString,
   sanitizeInput,
@@ -20,13 +19,5 @@ describe('shared utility helpers', () => {
     expect(isPresent(undefined)).toBe(false)
     expect(isString('value')).toBe(true)
     expect(isString(12)).toBe(false)
-  })
-
-  it('formats the BGN alternative when a BGN amount is provided', () => {
-    const formattedPrices = formatPriceWithBgn(12.99, 'en', 25.38)
-
-    expect(formattedPrices).toHaveLength(2)
-    expect(formattedPrices[0]).toContain('12.99')
-    expect(formattedPrices[1]).toContain('25.38')
   })
 })

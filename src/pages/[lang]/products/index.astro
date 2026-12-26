@@ -77,12 +77,7 @@ const sortedProducts = [...products].sort((firstProduct, secondProduct) => {
                     {product.name}
                   </a>
                   <div class="text-[19px] font-extrabold lg:text-xl xl:text-2xl">
-                    <Price
-                      amount={product.price}
-                      amountBgn={product.priceBgn}
-                      {lang}
-                      bgnClass="text-sm md:text-base"
-                    />
+                    <Price amount={product.price} {lang} />
                   </div>
                 </div>
                 <a

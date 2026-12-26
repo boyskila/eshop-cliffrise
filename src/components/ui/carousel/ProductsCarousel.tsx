@@ -20,7 +20,7 @@ export default (props: {
       <div class="flex touch-pan-y touch-pinch-zoom gap-3">
         <For each={props.products}>
           {(product) => {
-            const { image, hoverImage, name, price, priceBgn, href } = product
+            const { image, hoverImage, name, price, href } = product
             return (
               <div
                 classList={{
@@ -85,12 +85,7 @@ export default (props: {
                         {name}
                       </a>
                       <div class="font-extrabold text-[19px] lg:text-xl xl:text-2xl">
-                        <Price
-                          amount={price}
-                          amountBgn={priceBgn}
-                          lang={props.lang}
-                          bgnClass="text-sm md:text-base"
-                        />
+                        <Price amount={price} lang={props.lang} />
                       </div>
                     </div>{' '}
                     <a
