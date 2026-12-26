@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, waitForHydration, type Page } from '../fixtures'
 
 const VIEWPORTS = {
   phone: { width: 375, height: 667 },
@@ -42,15 +42,11 @@ const getMobileMenu = (page: Page) =>
 const openMobileMenu = async (page: Page) => {
   const mobileMenuButton = getMobileMenuButton(page)
 
-  await expect(mobileMenuButton).toBeVisible()
-  await expect(async () => {
-    if ((await mobileMenuButton.getAttribute('aria-expanded')) !== 'true') {
-      await mobileMenuButton.click()
-    }
-    await expect(mobileMenuButton).toHaveAttribute('aria-expanded', 'true', {
-      timeout: 500,
-    })
-  }).toPass({ timeout: 5000 })
+  await waitForHydration(mobileMenuButton)
+  await waitForHydration(page.locator('[data-mobile-menu]'))
+  await expect(mobileMenuButton).toHaveAttribute('aria-expanded', 'false')
+  await mobileMenuButton.click()
+  await expect(mobileMenuButton).toHaveAttribute('aria-expanded', 'true')
 
   const menu = getMobileMenu(page)
   await expect(menu).toBeVisible()
@@ -61,14 +57,9 @@ const openMobileMenu = async (page: Page) => {
 const closeMobileMenu = async (page: Page) => {
   const mobileMenuButton = getMobileMenuButton(page)
 
-  await expect(async () => {
-    if ((await mobileMenuButton.getAttribute('aria-expanded')) !== 'false') {
-      await mobileMenuButton.click()
-    }
-    await expect(mobileMenuButton).toHaveAttribute('aria-expanded', 'false', {
-      timeout: 500,
-    })
-  }).toPass({ timeout: 5000 })
+  await expect(mobileMenuButton).toHaveAttribute('aria-expanded', 'true')
+  await mobileMenuButton.click()
+  await expect(mobileMenuButton).toHaveAttribute('aria-expanded', 'false')
 
   await expect(getMobileMenu(page)).toBeHidden()
 }
@@ -199,6 +190,21 @@ test.describe('Mobile menu button opens and closes the menu', () => {
     await page.setViewportSize(VIEWPORTS.phone)
     await page.goto('/en/')
 
+    // A full navigation would reset the menu even without its click handler.
+    const { menu, mobileMenuButton } = await openMobileMenu(page)
+    await menu.getByRole('menuitem', { name: 'About Us' }).click()
+
+    await expect(page).toHaveURL('/en/#about-us')
+    await expect(menu).toBeHidden()
+    await expect(mobileMenuButton).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('phone: selecting Products opens the product list with the menu closed', async ({
+    page,
+  }) => {
+    await page.setViewportSize(VIEWPORTS.phone)
+    await page.goto('/en/')
+
     const { menu, mobileMenuButton } = await openMobileMenu(page)
     await menu.getByRole('menuitem', { name: 'Products' }).click()
 
@@ -229,14 +235,14 @@ test.describe('Header navigation destinations', () => {
     await page.setViewportSize(VIEWPORTS.desktop)
     await page.goto('/en/')
 
-    for (const { href } of NAV_ITEMS) {
-      const hash = href.split('#').at(1)
-
-      if (!hash) {
-        continue
-      }
-
-      await expect(page.locator(`#${hash}`)).toHaveCount(1)
+    const sectionLinks = NAV_ITEMS.filter(({ href }) => href.includes('#'))
+    expect(sectionLinks).toHaveLength(4)
+    for (const { name, href } of sectionLinks) {
+      const link = page
+        .locator('header')
+        .getByRole('link', { name, exact: true })
+      await expect(link).toHaveAttribute('href', href)
+      await expect(page.locator(`#${href.split('#')[1]}`)).toHaveCount(1)
     }
   })
 
@@ -261,10 +267,9 @@ test.describe('Header navigation destinations', () => {
     await page.locator('header').getByRole('link', { name: 'Products' }).click()
 
     await expect(page).toHaveURL(/\/en\/products\/$/)
-    await expect(page.locator('[data-lang-switcher]')).toHaveAttribute(
-      'href',
-      '/bg/products/',
-    )
+    await expect(
+      page.getByRole('link', { name: 'Switch to Bulgarian' }),
+    ).toHaveAttribute('href', '/bg/products/')
   })
 
   test('desktop: language switcher preserves current static page path', async ({
@@ -273,7 +278,7 @@ test.describe('Header navigation destinations', () => {
     await page.setViewportSize(VIEWPORTS.desktop)
     await page.goto('/en/privacy-policy/')
 
-    const langSwitcher = page.locator('[data-lang-switcher]')
+    const langSwitcher = page.getByRole('link', { name: 'Switch to Bulgarian' })
     await expect(langSwitcher).toHaveAttribute('href', '/bg/privacy-policy/')
 
     await langSwitcher.click()
@@ -287,7 +292,7 @@ test.describe('Header navigation destinations', () => {
     await page.setViewportSize(VIEWPORTS.desktop)
     await page.goto('/en/products/1/')
 
-    const langSwitcher = page.locator('[data-lang-switcher]')
+    const langSwitcher = page.getByRole('link', { name: 'Switch to Bulgarian' })
     await expect(langSwitcher).toHaveAttribute('href', '/bg/products/1/')
 
     await langSwitcher.click()

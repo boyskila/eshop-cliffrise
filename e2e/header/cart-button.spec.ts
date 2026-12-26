@@ -1,15 +1,10 @@
-import { test, expect, type Page } from '@playwright/test'
-
-const waitForActionResponse = (page: Page, actionName: string) =>
-  page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      response.url().includes(`_actions/${actionName}`),
-  )
-
-const gotoAndWaitForCart = async (page: Page, url: string) => {
-  await Promise.all([waitForActionResponse(page, 'getCart'), page.goto(url)])
-}
+import {
+  test,
+  expect,
+  gotoAndWaitForCart,
+  waitForActionResponse,
+  type Page,
+} from '../fixtures'
 
 const addProductToCart = async (page: Page, productId: string) => {
   const ok = await page.evaluate(async (id) => {
@@ -32,16 +27,10 @@ const openCartPanel = async (page: Page) => {
     .getByRole('button', { name: /shopping cart/i })
   const cartDrawer = page.getByRole('dialog', { name: /shopping cart/i })
 
-  await expect(async () => {
-    if ((await cartBtn.getAttribute('aria-expanded')) !== 'true') {
-      await cartBtn.click()
-    }
-
-    await expect(cartDrawer).toBeVisible({ timeout: 500 })
-    await expect(cartBtn).toHaveAttribute('aria-expanded', 'true', {
-      timeout: 500,
-    })
-  }).toPass({ timeout: 5000 })
+  await expect(cartBtn).toHaveAttribute('aria-expanded', 'false')
+  await cartBtn.click()
+  await expect(cartDrawer).toBeVisible()
+  await expect(cartBtn).toHaveAttribute('aria-expanded', 'true')
 
   return { cartBtn, cartDrawer }
 }
@@ -75,7 +64,7 @@ test.describe('Accessibility', () => {
     page,
   }) => {
     const { cartDrawer } = await openCartPanel(page)
-    const productsLink = cartDrawer.locator('a[href$="/products/"]')
+    const productsLink = cartDrawer.getByRole('link')
 
     await expect(productsLink).toHaveAttribute('href', '/bg/products/')
     await productsLink.click()
@@ -91,7 +80,7 @@ test.describe('Accessibility', () => {
       .locator('header')
       .getByRole('button', { name: /shopping cart with 0 items/i })
     const cartDrawer = page.getByRole('dialog', { name: /shopping cart/i })
-    const backdrop = page.getByLabel(/close shopping cart/i).first()
+    const backdrop = page.locator('div[aria-label="Close shopping cart"]')
 
     await openCartPanel(page)
     await expect(backdrop).toBeVisible()
@@ -135,10 +124,11 @@ test.describe('Functionallity', () => {
   test('cart button updates cart count when items are added to cart', async ({
     page,
   }) => {
-    const badge = page
-      .getByLabel('Shopping cart with 0 items')
-      .locator('span')
-      .filter({ hasText: /^[1-9]\d*$/ })
+    const emptyCart = page.getByRole('button', {
+      name: 'Shopping cart with 0 items',
+    })
+    await expect(emptyCart).toBeVisible()
+    const badge = emptyCart.locator('span').filter({ hasText: /^[1-9]\d*$/ })
     await expect(badge).toHaveCount(0)
 
     await addProductToCart(page, '1')
@@ -196,6 +186,8 @@ test.describe('Functionallity', () => {
       removeButtons.nth(0).click(),
     ])
     const cartBtnAfterRemovals = header.getByLabel(/0 items/i)
+    await expect(cartBtnAfterRemovals).toBeVisible()
+    await expect(removeButtons).toHaveCount(0)
 
     const badge = cartBtnAfterRemovals
       .locator('span')
@@ -258,18 +250,21 @@ test.describe('Functionallity', () => {
       name: /decrease/i,
     })
 
-    await expect(shoppingCartDialog).toContainText('€12.99')
+    const total = shoppingCartDialog
+      .getByText('Total', { exact: true })
+      .locator('..')
+    await expect(total).toContainText('€12.99')
 
     await Promise.all([
       waitForActionResponse(page, 'updateQuantity'),
       increaseButton.click(),
     ])
-    await expect(shoppingCartDialog).toContainText('€25.98')
+    await expect(total).toContainText('€25.98')
 
     await Promise.all([
       waitForActionResponse(page, 'updateQuantity'),
       decreaseButton.click(),
     ])
-    await expect(shoppingCartDialog).toContainText('€12.99')
+    await expect(total).toContainText('€12.99')
   })
 })
