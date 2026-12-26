@@ -1,0 +1,352 @@
+import type { APIContext } from 'astro'
+import Stripe from 'stripe'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { STRIPE_WEBHOOK_SECRET } from 'astro:env/server'
+import { POST } from '../../src/pages/api/webhooks/stripe'
+import { emailService, clearSentEmails, sentEmails } from '@services/email'
+
+const { retrieve, listLineItems, send, mode } = vi.hoisted(() => ({
+  retrieve: vi.fn(),
+  listLineItems: vi.fn(),
+  send: vi.fn(),
+  mode: { test: false, bcc: 'owner@example.com' },
+}))
+
+vi.mock('astro:env/server', () => ({
+  STRIPE_WEBHOOK_SECRET: 'whsec_local_fixture',
+  RESEND_API_KEY: 're_local_fixture',
+  OWNER_EMAIL: 'orders@example.com',
+  get BCC_EMAIL() {
+    return mode.bcc
+  },
+  RESEND_TEMPLATE_ID: 'order-confirmation',
+}))
+vi.mock('@utils/func', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@utils/func')>()),
+  get isTestMode() {
+    return mode.test
+  },
+}))
+
+// Keep the SDK's signature verifier and the real email adapter. Only replace
+// the external Stripe and Resend calls.
+vi.mock('@services/stripe', () => ({
+  getStripe: () => ({
+    webhooks: Stripe.webhooks,
+    checkout: { sessions: { retrieve, listLineItems } },
+  }),
+}))
+vi.mock('resend', () => ({
+  Resend: class {
+    emails = { send }
+  },
+}))
+
+const session = {
+  id: 'cs_test_abcd1234',
+  payment_status: 'paid',
+  customer_details: {
+    email: 'customer@example.com',
+    name: 'Alex <Lee>',
+    phone: '123 & 456',
+  },
+  metadata: { lang: 'en', shipping_fee: '5.00', shipping_office: 'A & B' },
+  currency: 'eur',
+  amount_subtotal: 2499,
+  amount_total: 2799,
+  total_details: { amount_discount: 200 },
+  line_items: {
+    data: [
+      {
+        description: 'Chalk <XL>',
+        quantity: 2,
+        amount_total: 2299,
+        currency: 'eur',
+      },
+    ],
+  },
+}
+
+// Deliberately omit customer and order details from the signed event. The
+// production handler must fetch them from the corresponding Checkout Session.
+const eventBody = (type = 'checkout.session.completed') =>
+  JSON.stringify(
+    {
+      id: 'evt_local',
+      object: 'event',
+      type,
+      data: { object: { id: session.id } },
+    },
+    null,
+    2,
+  )
+
+const sign = (payload: string, timestamp?: number) =>
+  Stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: STRIPE_WEBHOOK_SECRET,
+    timestamp,
+  })
+
+const post = (body = eventBody(), signature: string | null = sign(body)) => {
+  const request = new Request('https://example.com/api/webhooks/stripe/', {
+    method: 'POST',
+    headers: signature ? { 'stripe-signature': signature } : {},
+    body,
+  })
+  return POST({ request } as APIContext)
+}
+
+beforeEach(() => {
+  mode.test = false
+  mode.bcc = 'owner@example.com'
+  emailService.reset()
+  clearSentEmails()
+  retrieve.mockReset().mockResolvedValue(session)
+  listLineItems.mockReset().mockResolvedValue({ data: [] })
+  send.mockReset().mockResolvedValue({ error: null })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+describe('Stripe webhook verification', () => {
+  it.each([
+    ['missing signature', eventBody(), null],
+    ['malformed signature', eventBody(), 'invalid'],
+    ['modified body', eventBody() + ' ', sign(eventBody())],
+    ['expired signature', eventBody(), sign(eventBody(), 1)],
+    ['signed invalid JSON', '{', sign('{')],
+  ] as const)(
+    'rejects %s before processing the order',
+    async (_, body, header) => {
+      const response = await post(body, header)
+      expect(response.status).toBe(400)
+      expect(retrieve).not.toHaveBeenCalled()
+      expect(listLineItems).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
+    },
+  )
+
+  it('rejects malformed JSON even in unsigned Playwright mode', async () => {
+    mode.test = true
+    const response = await post('{', null)
+    expect(response.status).toBe(400)
+    expect(await response.text()).toBe('Invalid JSON')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('uses the supplied session and fake inbox in unsigned Playwright mode', async () => {
+    mode.test = true
+    const body = JSON.stringify({
+      type: 'checkout.session.completed',
+      data: { object: session },
+    })
+    expect((await post(body, null)).status).toBe(200)
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(sentEmails).toHaveLength(1)
+    expect(sentEmails[0].to).toBe(session.customer_details.email)
+  })
+})
+
+describe('Stripe payment events', () => {
+  it.each([
+    'payment_intent.payment_failed',
+    'checkout.session.expired',
+    'checkout.session.async_payment_failed',
+  ])('acknowledges %s without sending an order confirmation', async (type) => {
+    expect((await post(eventBody(type))).status).toBe(200)
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('verifies a completed checkout and sends one escaped, itemized confirmation', async () => {
+    expect((await post()).status).toBe(200)
+    expect(retrieve).toHaveBeenCalledExactlyOnceWith(session.id, {
+      expand: ['line_items'],
+    })
+    expect(listLineItems).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      from: 'orders@example.com',
+      to: 'customer@example.com',
+      bcc: ['owner@example.com'],
+      subject: 'Order Confirmed - CliffRise',
+      template: {
+        id: 'order-confirmation',
+        variables: expect.objectContaining({
+          sessionId: '#ABCD1234',
+          greeting: 'Hi Alex &lt;Lee&gt; 👋',
+          shippingName: 'Alex &lt;Lee&gt;',
+          shippingPhone: '123 &amp; 456',
+          shippingOffice: 'A &amp; B',
+          products: 'Chalk &lt;XL&gt; x 2 - €22.99',
+          productsAmount: '24.99',
+          discountLine: 'Discount: -€2.00',
+          shippingFee: '€5.00',
+          amount: '27.99',
+          currency: 'EUR',
+        }),
+      },
+    })
+  })
+
+  it('prefers numbered products and localizes free shipping in Bulgarian', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      amount_total: 2499,
+      total_details: null,
+      metadata: {
+        lang: 'bg',
+        product_count: '2',
+        product_1: 'A & B',
+        product_2: '<C>',
+        products: 'older format',
+      },
+    })
+    expect((await post()).status).toBe(200)
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Поръчката е потвърдена – CliffRise',
+      template: {
+        variables: {
+          products: 'A &amp; B\n&lt;C&gt;',
+          shippingFee: 'Безплатна',
+          discountLine: '',
+        },
+      },
+    })
+    expect(listLineItems).not.toHaveBeenCalled()
+  })
+
+  it('supports legacy product metadata and infers the pre-discount subtotal', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      amount_subtotal: null,
+      metadata: { ...session.metadata, products: 'Tape & Chalk' },
+    })
+    await post()
+    expect(send.mock.calls[0][0].template.variables).toMatchObject({
+      products: 'Tape &amp; Chalk',
+      productsAmount: '24.99',
+    })
+  })
+
+  it('fetches missing line items when neither metadata nor expansion supplies them', async () => {
+    retrieve.mockResolvedValue({ ...session, line_items: undefined })
+    listLineItems.mockResolvedValue({
+      data: [
+        { description: 'Tape', amount_total: 1000 },
+        { description: 'Chalk', quantity: 2, amount_total: 1299 },
+      ],
+    })
+    expect((await post()).status).toBe(200)
+    expect(listLineItems).toHaveBeenCalledExactlyOnceWith(session.id, {
+      limit: 100,
+    })
+    expect(send.mock.calls[0][0].template.variables.products).toBe(
+      'Tape x 1 - €10.00\nChalk x 2 - €12.99',
+    )
+  })
+
+  it('omits optional BCC and uses safe defaults for missing checkout details', async () => {
+    mode.bcc = ''
+    retrieve.mockResolvedValue({
+      ...session,
+      customer_details: {
+        email: session.customer_details.email,
+        name: null,
+        phone: null,
+      },
+      amount_total: null,
+      amount_subtotal: null,
+      total_details: null,
+      currency: null,
+      metadata: { lang: 'en' },
+      line_items: { data: [{ description: null, quantity: null }] },
+    })
+    expect((await post()).status).toBe(200)
+    const email = send.mock.calls[0][0]
+    expect(email).not.toHaveProperty('bcc')
+    expect(email.template.variables).toMatchObject({
+      greeting: 'Hi Customer 👋',
+      shippingName: '',
+      shippingPhone: '',
+      products: 'Product x 1 - €0.00',
+      amount: '0.00',
+      productsAmount: '0.00',
+      currency: 'EUR',
+    })
+  })
+
+  it('currently confirms a completed checkout even if payment is still pending', async () => {
+    retrieve.mockResolvedValue({ ...session, payment_status: 'unpaid' })
+    expect((await post()).status).toBe(200)
+    expect(send).toHaveBeenCalledOnce()
+  })
+
+  it('currently sends a second confirmation on duplicate delivery', async () => {
+    const body = eventBody()
+    const signature = sign(body)
+    expect((await post(body, signature)).status).toBe(200)
+    expect((await post(body, signature)).status).toBe(200)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Stripe webhook failure handling', () => {
+  it.each([null, { email: null }])(
+    'skips confirmation when customer details are %j',
+    async (customer_details) => {
+      retrieve.mockResolvedValue({ ...session, customer_details })
+      expect((await post()).status).toBe(200)
+      expect(send).not.toHaveBeenCalled()
+      expect(console.error).toHaveBeenCalledWith(
+        'Order confirmation email skipped: missing customer email',
+      )
+    },
+  )
+
+  it('propagates a failed session lookup without acknowledging or sending', async () => {
+    retrieve.mockRejectedValue(new Error('Stripe unavailable'))
+    await expect(post()).rejects.toThrow('Stripe unavailable')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('logs a failed line item lookup and still sends the order totals', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      metadata: null,
+      line_items: { data: [] },
+    })
+    const error = new Error('Line items unavailable')
+    listLineItems.mockRejectedValue(error)
+    expect((await post()).status).toBe(200)
+    expect(console.error).toHaveBeenCalledWith(
+      'Failed to load Stripe line items:',
+      error,
+    )
+    expect(console.error).toHaveBeenCalledWith(
+      'Order confirmation email has no products',
+      expect.objectContaining({ sessionId: session.id }),
+    )
+    expect(send.mock.calls[0][0].template.variables).toMatchObject({
+      products: '',
+      amount: '27.99',
+    })
+  })
+
+  it.each(['provider error', 'rejected request'])(
+    'logs a %s and acknowledges the event',
+    async (message) => {
+      if (message === 'provider error') {
+        send.mockResolvedValue({ error: { message } })
+      } else {
+        send.mockRejectedValue(new Error(message))
+      }
+      expect((await post()).status).toBe(200)
+      expect(send).toHaveBeenCalledOnce()
+      expect(console.error).toHaveBeenCalledWith(
+        'Order confirmation email failed:',
+        message,
+      )
+    },
+  )
+})
