@@ -191,7 +191,7 @@ export const POST: APIRoute = async ({ request }) => {
     const t = getTranslations({ lang }).email
 
     if (customerEmail) {
-      const result = await emailService.get().send({
+      const result = await emailService.get(request).send({
         from: OWNER_EMAIL,
         to: customerEmail,
         ...(BCC_EMAIL ? { bcc: [BCC_EMAIL] } : {}),

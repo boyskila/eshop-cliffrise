@@ -1,4 +1,4 @@
-import { test, expect } from '../fixtures'
+import { test, expect, readInbox, singleEmail } from '../email-fixtures'
 
 const makeSessionCompletedEvent = (
   overrides: Partial<{
@@ -58,10 +58,6 @@ const makeSessionCompletedEvent = (
 })
 
 test.describe('Stripe Webhook - Order Confirmation Email', () => {
-  test.afterEach(async ({ request }) => {
-    await request.get('/api/test/delete-emails/')
-  })
-
   test('sends a single customer confirmation with owners in bcc on checkout.session.completed', async ({
     request,
   }) => {
@@ -71,26 +67,7 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const res = await request.get('/api/test/sent-emails/')
-          const data = await res.json()
-          return data.emails
-        },
-        {
-          message: 'Expected one customer email after webhook',
-          timeout: 5000,
-        },
-      )
-      .toHaveLength(1)
-
-    const res = await request.get('/api/test/sent-emails/')
-    const { emails } = await res.json()
-
-    const customerEmail = emails.find(
-      (e: { to: string }) => e.to === 'customer@example.com',
-    )
+    const customerEmail = await singleEmail(request)
     expect(customerEmail).toMatchObject({
       to: 'customer@example.com',
       subject: 'Order Confirmed - CliffRise',
@@ -132,25 +109,14 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const res = await request.get('/api/test/sent-emails/')
-          const data = await res.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
+    const mail = await singleEmail(request)
 
-    const res = await request.get('/api/test/sent-emails/')
-    const { emails } = await res.json()
-    const variables = emails[0].template.variables
+    const variables = mail.template.variables
 
     expect(variables.products).toContain('Chunky Chalk x 1')
     expect(variables.products).toContain('CliffRise Tape x 2')
-    expect(emails[0].html).toContain('Chunky Chalk x 1')
-    expect(emails[0].html).toContain('CliffRise Tape x 2')
+    expect(mail.html).toContain('Chunky Chalk x 1')
+    expect(mail.html).toContain('CliffRise Tape x 2')
   })
 
   test('includes promotion code discount in the confirmation template variables', async ({
@@ -172,20 +138,9 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const res = await request.get('/api/test/sent-emails/')
-          const data = await res.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
+    const mail = await singleEmail(request)
 
-    const res = await request.get('/api/test/sent-emails/')
-    const { emails } = await res.json()
-    const variables = emails[0].template.variables
+    const variables = mail.template.variables
 
     expect(variables.discountLine).toContain('Discount:')
     expect(variables.discountLine).toContain('€5.00')
@@ -218,21 +173,7 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const res = await request.get('/api/test/sent-emails/')
-          const data = await res.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
-
-    const res = await request.get('/api/test/sent-emails/')
-    const { emails } = await res.json()
-
-    const customerEmail = emails[0]
+    const customerEmail = await singleEmail(request)
     expect(customerEmail).toMatchObject({
       to: 'jane@example.com',
       subject: 'Order Confirmed - CliffRise',
@@ -263,24 +204,12 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const res = await request.get('/api/test/sent-emails/')
-          const data = await res.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
-
-    const res = await request.get('/api/test/sent-emails/')
-    const { emails } = await res.json()
+    const mail = await singleEmail(request)
 
     // shippingFee should render the translation key for free shipping ('Free')
-    expect(emails[0].html).toContain('Free')
+    expect(mail.html).toContain('Free')
     // productsAmount equals full amount when shipping is free
-    expect(emails[0].html).toContain('34.99')
+    expect(mail.html).toContain('34.99')
   })
 
   test('sends no email when customer_details is null', async ({ request }) => {
@@ -290,16 +219,7 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const res = await request.get('/api/test/sent-emails/')
-          const data = await res.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(0)
+    expect(await readInbox(request)).toHaveLength(0)
   })
 
   test('returns 200 and sends no email for unhandled event types', async ({
@@ -314,9 +234,7 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    const res = await request.get('/api/test/sent-emails/')
-    const { emails } = await res.json()
-    expect(emails).toHaveLength(0)
+    expect(await readInbox(request)).toHaveLength(0)
   })
 
   test('escapes HTML in customer name, phone, and shipping fields', async ({
@@ -337,23 +255,11 @@ test.describe('Stripe Webhook - Order Confirmation Email', () => {
 
     expect(response.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const res = await request.get('/api/test/sent-emails/')
-          const data = await res.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
+    const mail = await singleEmail(request)
 
-    const res = await request.get('/api/test/sent-emails/')
-    const { emails } = await res.json()
-
-    expect(emails[0].html).not.toContain('<script>')
-    expect(emails[0].html).toContain('&lt;script&gt;')
-    expect(emails[0].html).not.toContain('<img')
+    expect(mail.html).not.toContain('<script>')
+    expect(mail.html).toContain('&lt;script&gt;')
+    expect(mail.html).not.toContain('<img')
   })
 
   test('returns 400 for invalid JSON body', async ({ request }) => {

@@ -1,60 +1,40 @@
-import { test, expect, waitForActionResponse } from '../fixtures'
+import { singleEmail } from '../email-fixtures'
+import { contactTest as test, expect, waitForActionResponse } from '../fixtures'
 import { openContactFormModal, submitContactAction } from './helpers'
 
 test.describe('Contact Form Modal - Email And Sanitization', () => {
-  test.afterEach(async ({ request }) => {
-    await request.get('/api/test/delete-emails/')
-  })
+  test(
+    'send email when form is submitted with valid data',
+    async ({ page, request }) => {
+      await page.goto('/en/')
+      const dialog = await openContactFormModal(page)
 
-  test('send email when form is submitted with valid data', async ({
-    page,
-    request,
-  }) => {
-    await page.goto('/en/')
-    const dialog = await openContactFormModal(page)
+      await dialog.getByPlaceholder('Name').fill('Test User')
+      await dialog.getByPlaceholder('Email').fill('test@example.com')
+      await dialog
+        .getByPlaceholder('Message')
+        .fill('This is a test message for email verification')
 
-    await dialog.getByPlaceholder('Name').fill('Test User')
-    await dialog.getByPlaceholder('Email').fill('test@example.com')
-    await dialog
-      .getByPlaceholder('Message')
-      .fill('This is a test message for email verification')
+      const submitButton = dialog.getByRole('button', { name: 'Send' })
+      await Promise.all([
+        waitForActionResponse(page, 'contact'),
+        submitButton.click(),
+      ])
 
-    const submitButton = dialog.getByRole('button', { name: 'Send' })
-    await Promise.all([
-      waitForActionResponse(page, 'contact'),
-      submitButton.click(),
-    ])
+      const mail = await singleEmail(request)
 
-    await expect
-      .poll(
-        async () => {
-          const response = await request.get('/api/test/sent-emails/')
-          const data = await response.json()
-          return data.emails
-        },
-        {
-          message: 'Expected one sent email after successful form submission',
-          timeout: 5000,
-        },
-      )
-      .toHaveLength(1)
-
-    const response = await request.get('/api/test/sent-emails/')
-    const data = await response.json()
-
-    expect(data.emails[0]).toMatchObject({
-      to: 'CliffRise <hello@cliffrise.com>',
-      replyTo: 'test@example.com',
-      subject: '[CliffRise] New message from Test User',
-      html: expect.stringContaining(
-        'This is a test message for email verification',
-      ),
-    })
-    expect(data.emails[0].html).toContain('<strong>Name:</strong> Test User')
-    expect(data.emails[0].html).toContain(
-      '<strong>Email:</strong> test@example.com',
-    )
-  })
+      expect(mail).toMatchObject({
+        to: 'CliffRise <hello@cliffrise.com>',
+        replyTo: 'test@example.com',
+        subject: '[CliffRise] New message from Test User',
+        html: expect.stringContaining(
+          'This is a test message for email verification',
+        ),
+      })
+      expect(mail.html).toContain('<strong>Name:</strong> Test User')
+      expect(mail.html).toContain('<strong>Email:</strong> test@example.com')
+    },
+  )
 
   test('renders contact email template with expected fields', async ({
     request,
@@ -67,20 +47,7 @@ test.describe('Contact Form Modal - Email And Sanitization', () => {
 
     expect(actionResponse.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const response = await request.get('/api/test/sent-emails/')
-          const data = await response.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
-
-    const inboxResponse = await request.get('/api/test/sent-emails/')
-    const { emails } = await inboxResponse.json()
-    const email = emails[0]
+    const email = await singleEmail(request)
     const html = email.html.replace(/\s+/g, ' ').trim()
 
     expect(email).toMatchObject({
@@ -120,20 +87,7 @@ test.describe('Contact Form Modal - Email And Sanitization', () => {
 
     expect(actionResponse.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const response = await request.get('/api/test/sent-emails/')
-          const data = await response.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
-
-    const inboxResponse = await request.get('/api/test/sent-emails/')
-    const inbox = await inboxResponse.json()
-    const email = inbox.emails[0]
+    const email = await singleEmail(request)
 
     expect(email.subject).toBe(
       '[CliffRise] New message from &lt;b&gt;Test User&lt;&#x2F;b&gt;',
@@ -154,20 +108,9 @@ test.describe('Contact Form Modal - Email And Sanitization', () => {
 
     expect(actionResponse.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const response = await request.get('/api/test/sent-emails/')
-          const data = await response.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
+    const mail = await singleEmail(request)
 
-    const inboxResponse = await request.get('/api/test/sent-emails/')
-    const { emails } = await inboxResponse.json()
-    expect(emails[0].html).toContain('Line one<br>Line two<br>Line three')
+    expect(mail.html).toContain('Line one<br>Line two<br>Line three')
   })
 
   test('sends maximum length contact message', async ({ request }) => {
@@ -180,20 +123,8 @@ test.describe('Contact Form Modal - Email And Sanitization', () => {
 
     expect(actionResponse.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const response = await request.get('/api/test/sent-emails/')
-          const data = await response.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
+    const mail = await singleEmail(request)
 
-    const inboxResponse = await request.get('/api/test/sent-emails/')
-    const { emails } = await inboxResponse.json()
-
-    expect(emails[0].html).toContain(maxMessage)
+    expect(mail.html).toContain(maxMessage)
   })
 })
