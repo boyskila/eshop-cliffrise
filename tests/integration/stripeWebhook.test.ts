@@ -44,6 +44,7 @@ vi.mock('resend', () => ({
 
 const session = {
   id: 'cs_test_abcd1234',
+  status: 'complete',
   payment_status: 'paid',
   customer_details: {
     email: 'customer@example.com',
@@ -244,6 +245,33 @@ describe('Stripe payment events', () => {
     expect(send.mock.calls[0][0].template.variables.products).toBe(
       'Tape x 1 - €10.00\nChalk x 2 - €12.99',
     )
+  })
+
+  it('keeps the original subtotal and zero total on a fully discounted order with incomplete fetched items', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      payment_status: 'no_payment_required',
+      currency: null,
+      metadata: { lang: 'en', shipping_fee: '0' },
+      line_items: null,
+      amount_total: 0,
+      total_details: { amount_discount: session.amount_subtotal },
+    })
+    listLineItems.mockResolvedValue({
+      data: [
+        { description: null, quantity: 2, amount_total: null, currency: null },
+      ],
+    })
+    expect((await post()).status).toBe(200)
+    expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0][0].template.variables).toMatchObject({
+      products: 'Product x 2 - €0.00',
+      productsAmount: '24.99',
+      discountLine: 'Discount: -€24.99',
+      shippingFee: 'Free',
+      amount: '0.00',
+      currency: 'EUR',
+    })
   })
 
   it('omits optional BCC and uses safe defaults for missing checkout details', async () => {
