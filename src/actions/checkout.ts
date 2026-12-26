@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions'
 import { z } from 'astro/zod'
-import { getStripe } from '@services/stripe'
+import { getCheckoutStatus } from '@services/checkout'
 import { getStripeShippingRate } from '@utils/stripeShipping'
 
 export const checkout = {
@@ -28,18 +28,7 @@ export const checkout = {
     input: z.object({
       sessionId: z.string(),
     }),
-    handler: async ({ sessionId }, context) => {
-      const stripe = getStripe()
-      const session = await stripe.checkout.sessions.retrieve(sessionId)
-
-      if (session.status === 'complete') {
-        context.session?.set('cart', [])
-      }
-
-      return {
-        status: session.status,
-        customerEmail: session.customer_details?.email ?? null,
-      }
-    },
+    handler: ({ sessionId }, { session }) =>
+      getCheckoutStatus(sessionId, session),
   }),
 }

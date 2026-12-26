@@ -16,7 +16,7 @@ export const cart = {
       productId: z.string(),
       lang: z.string(),
       kind: z.string().optional(),
-      quantity: z.number().optional().default(1),
+      quantity: z.int().positive().default(1),
     }),
     handler: async ({ productId, lang, kind, quantity }, context) => {
       const cart = (await context.session?.get('cart')) ?? []
@@ -85,7 +85,7 @@ export const cart = {
     },
   }),
   updateQuantity: defineAction({
-    input: z.object({ productId: z.string(), quantity: z.number() }),
+    input: z.object({ productId: z.string(), quantity: z.int() }),
     handler: async ({ productId, quantity }, { session }) => {
       const cart = (await session?.get('cart')) ?? []
       if (quantity < 1) {
