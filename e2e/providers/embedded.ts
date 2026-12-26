@@ -11,7 +11,13 @@ export async function loadStripe() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ clientSecret, paid }),
           })
-          if (!response.ok) throw new Error('Unknown test checkout')
+          if (!response.ok) {
+            const error = document.createElement('div')
+            error.id = 'payment-error'
+            error.textContent = 'Payment failed'
+            document.body.append(error)
+            return
+          }
           location.assign((await response.json()).url)
         }
         controls.append(button)
