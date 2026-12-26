@@ -55,26 +55,87 @@ test.describe('Kind Selector', () => {
     await expect(addToCart).toBeEnabled()
   })
 
-  test('adds the selected variant and shows its notification', async ({
-    page,
-  }) => {
-    const kindOptions = page.locator('[data-kind-option]')
-    const addToCart = page.locator('[data-add-to-cart-button]')
-    await waitForHydration(addToCart)
+  test(
+    'adds the selected variant and shows its notification',
+    async ({ page }) => {
+      const kindOptions = page.locator('[data-kind-option]')
+      const addToCart = page.locator('[data-add-to-cart-button]')
+      await waitForHydration(addToCart)
 
-    await kindOptions.nth(1).click()
-    await Promise.all([
-      waitForActionResponse(page, 'addToCart'),
-      addToCart.click(),
-    ])
+      await kindOptions.nth(1).click()
+      await Promise.all([
+        waitForActionResponse(page, 'addToCart'),
+        addToCart.click(),
+      ])
 
-    await expect(
-      page.getByRole('button', { name: 'Shopping cart with 1 item' }),
-    ).toBeVisible()
-    await expect(
-      page.getByRole('heading', { name: 'T‑Shirt with a Cause (M)' }),
-    ).toBeVisible()
-  })
+      await expect(
+        page.getByRole('button', { name: 'Shopping cart with 1 item' }),
+      ).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'T‑Shirt with a Cause (M)' }),
+      ).toBeVisible()
+    },
+  )
+
+  for (const failure of ['action error', 'network failure']) {
+    test(`retains the selected size and quantity for retry after an add-to-cart ${failure}`, async ({
+      page,
+    }) => {
+      const release = Promise.withResolvers<void>()
+      await page.route(
+        '**/_actions/addToCart/',
+        async (route) => {
+          await release.promise
+          if (failure === 'network failure') return route.abort('failed')
+          await route.fulfill({
+            status: 400,
+            json: {
+              type: 'AstroActionError',
+              code: 'BAD_REQUEST',
+              message: 'Unavailable',
+            },
+          })
+        },
+        { times: 1 },
+      )
+
+      const add = page.locator('[data-add-to-cart-button]')
+      const increase = page.getByRole('button', { name: /increase quantity/i })
+      const size = page.getByRole('button', { name: 'L', exact: true })
+      const notification = page.getByRole('heading', {
+        name: 'T‑Shirt with a Cause (L)',
+      })
+      await waitForHydration(add)
+      await increase.scrollIntoViewIfNeeded()
+      await waitForHydration(increase)
+      await size.click()
+      await increase.click()
+      try {
+        await Promise.all([
+          page.waitForRequest('**/_actions/addToCart/'),
+          add.click(),
+        ])
+        await expect(add).toBeDisabled()
+      } finally {
+        release.resolve()
+      }
+
+      await expect(add).toBeEnabled()
+      await expect(size).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.locator('output')).toHaveText('2')
+      await expect(notification).toBeHidden()
+      await expect(
+        page.getByRole('button', { name: 'Shopping cart with 0 items' }),
+      ).toBeVisible()
+
+      await Promise.all([waitForActionResponse(page, 'addToCart'), add.click()])
+      await expect(notification).toBeVisible()
+      await expect(page.locator('output')).toHaveText('1')
+      await expect(
+        page.getByRole('button', { name: 'Shopping cart with 2 items' }),
+      ).toBeVisible()
+    })
+  }
 
   test('clicking a kind option keeps buttons disabled when product is out of stock', async ({
     page,
