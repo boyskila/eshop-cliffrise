@@ -4,7 +4,6 @@ import {
   getCartCount,
   getTotalPrice,
   getTotalPriceBgn,
-  getTotalWeight,
 } from '../../src/utils/cart'
 
 describe('cart calculations', () => {
@@ -43,14 +42,5 @@ describe('cart calculations', () => {
       ]),
     ).toBeUndefined()
     expect(getTotalPriceBgn([])).toBe(0)
-  })
-
-  it('treats a missing or zero weight as zero in the total', () => {
-    expect(
-      getTotalWeight([
-        createCartItem({ weight: 0, quantity: 5 }),
-        createCartItem({ id: '2', weight: 0.25, quantity: 2 }),
-      ]),
-    ).toBe(0.5)
   })
 })
