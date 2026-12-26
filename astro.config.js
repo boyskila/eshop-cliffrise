@@ -12,7 +12,8 @@ import { getCanonicalSiteUrl, normalizeSiteUrl } from './src/utils/siteUrls'
 const modeFlagIndex = process.argv.indexOf('--mode')
 const mode =
   modeFlagIndex >= 0 ? process.argv[modeFlagIndex + 1] : process.env.NODE_ENV
-const isPlaywrightTest = mode === 'test' && process.env.PLAYWRIGHT_TEST === 'true'
+const isPlaywrightTest =
+  mode === 'test' && process.env.PLAYWRIGHT_TEST === 'true'
 const isCoverageBuild = isPlaywrightTest && process.env.VITE_COVERAGE === 'true'
 const resolvedMode = isPlaywrightTest ? 'test' : (mode ?? 'production')
 const isTestMode = resolvedMode === 'test'
@@ -185,15 +186,18 @@ export default defineConfig({
   },
   integrations: [
     ...(isPlaywrightTest
-      ? [{
-          name: 'playwright-payments',
-          hooks: {
-            'astro:config:setup': ({ injectRoute }) => injectRoute({
-              pattern: '/api/test/payment',
-              entrypoint: './e2e/providers/payment.ts',
-            }),
+      ? [
+          {
+            name: 'playwright-payments',
+            hooks: {
+              'astro:config:setup': ({ injectRoute }) =>
+                injectRoute({
+                  pattern: '/api/test/payment',
+                  entrypoint: './e2e/providers/payment.ts',
+                }),
+            },
           },
-        }]
+        ]
       : []),
     solidJs(),
     sitemap({
