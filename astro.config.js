@@ -166,6 +166,10 @@ export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
   session: {
+    // WebKit won't return a Secure cookie to the HTTP loopback preview.
+    ...(isPlaywrightTest && runtimeSiteUrl.origin === 'http://127.0.0.1:4321'
+      ? { cookie: { secure: false } }
+      : {}),
     driver: sessionDrivers.redis({
       url: getEnv('REDIS_URL') || 'redis://localhost:6379',
       base: 'cliffrise:sessions',
