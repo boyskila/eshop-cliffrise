@@ -12,12 +12,21 @@ const getStripeProductPrice = (
   defaultPrice: string | Stripe.Price | Stripe.DeletedPrice | null | undefined,
   productId: string,
 ) => {
-  const isDefaultPricePresent = defaultPrice && !isString(defaultPrice)
-  const isExpandedStripePrice = isDefaultPricePresent && !defaultPrice.deleted
-  if (isExpandedStripePrice && defaultPrice.unit_amount !== null) {
-    return defaultPrice.unit_amount / 100
+  if (
+    !defaultPrice ||
+    isString(defaultPrice) ||
+    defaultPrice.deleted ||
+    defaultPrice.unit_amount == null
+  ) {
+    throw new Error(`Missing expanded Stripe price for product "${productId}"`)
   }
-  throw new Error(`Missing expanded Stripe price for product "${productId}"`)
+  const { currency, unit_amount: cents } = defaultPrice
+  if (currency !== 'eur' || !Number.isSafeInteger(cents) || cents < 0) {
+    throw new Error(
+      `Expected non-negative EUR cents for product "${productId}"`,
+    )
+  }
+  return cents / 100
 }
 
 export const mapStripeProductToProduct = (
