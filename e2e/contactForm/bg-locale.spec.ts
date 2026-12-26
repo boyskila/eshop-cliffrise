@@ -1,13 +1,9 @@
-import { test, expect } from '../fixtures'
+import { contactTest as test, expect } from '../fixtures'
 import { openContactFormModal } from './helpers'
 
 test.describe('Contact Form Modal - BG Locale', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/bg/')
-  })
-
-  test.afterEach(async ({ request }) => {
-    await request.get('/api/test/delete-emails/')
   })
 
   test('success message and form fields', async ({ page }) => {
