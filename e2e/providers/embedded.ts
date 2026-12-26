@@ -1,6 +1,10 @@
 export async function loadStripe() {
   return {
-    async createEmbeddedCheckoutPage({ clientSecret }: { clientSecret: string }) {
+    async createEmbeddedCheckoutPage({
+      clientSecret,
+    }: {
+      clientSecret: string
+    }) {
       const controls = document.createElement('div')
       for (const paid of [true, false]) {
         const button = document.createElement('button')
