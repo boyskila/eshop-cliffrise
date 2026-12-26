@@ -125,10 +125,10 @@ test.describe('Contact Form Modal - Submission UI', () => {
       ])
       await expect(error).toBeHidden()
       await expect(dialog.locator('[data-form-success-msg]')).toBeVisible()
-      const inbox = await request.get('/api/test/sent-emails/')
-      expect((await inbox.json()).emails).toMatchObject([
-        { replyTo: 'alex@example.com', html: expect.stringContaining(message) },
-      ])
+      expect(await singleEmail(request)).toMatchObject({
+        replyTo: 'alex@example.com',
+        html: expect.stringContaining(message),
+      })
     })
   }
 
