@@ -1,7 +1,7 @@
 ---
 import { getRelativeLocaleUrl } from 'astro:i18n'
 import { getLang, getTranslations } from '@utils/i18'
-import { getStripe } from '@services/stripe'
+import { getCheckoutSuccess } from '@services/checkout'
 import CheckoutLayout from '@layouts/CheckoutLayout.astro'
 
 const lang = getLang(Astro.params)
@@ -9,30 +9,12 @@ const translations = getTranslations(Astro.params)
 
 const sessionId = Astro.url.searchParams.get('session_id')
 
-let status: string | null = null
-let customerEmail: string | null = null
-
-if (sessionId) {
-  try {
-    const stripe = getStripe()
-    const session = await stripe.checkout.sessions.retrieve(sessionId)
-
-    if (session.status === 'complete') {
-      Astro.session?.set('cart', [])
-      Astro.session?.set('orderEmail', session.customer_details?.email ?? null)
-      return Astro.redirect(getRelativeLocaleUrl(lang, 'checkout/success'))
-    }
-
-    status = session.status
-  } catch {
-    status = 'error'
-  }
-} else {
-  const orderEmail = await Astro.session?.get('orderEmail')
-  if (orderEmail !== undefined) {
-    status = 'complete'
-    customerEmail = orderEmail ?? null
-  }
+const { status, customerEmail } = await getCheckoutSuccess(
+  sessionId,
+  Astro.session,
+)
+if (sessionId && status === 'complete') {
+  return Astro.redirect(getRelativeLocaleUrl(lang, 'checkout/success'))
 }
 ---
 

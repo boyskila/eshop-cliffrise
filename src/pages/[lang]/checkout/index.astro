@@ -1,128 +1,21 @@
 ---
-import { getRelativeLocaleUrl } from 'astro:i18n'
 import { getLang, getTranslations } from '@utils/i18'
 import { StripeCheckout } from '@components/checkout/StripeCheckout'
-import { getStripe } from '@services/stripe'
-import type { CartItem } from '@actions'
-import type { ShippingInfo } from '@types'
+import { prepareCheckout } from '@services/checkout'
 import CheckoutLayout from '@layouts/CheckoutLayout.astro'
 import { Price } from '@components/ui/Price'
-import { getTotalPrice } from '@utils/cart'
-import { getFreeShippingThreshold } from '@utils/shipping'
-import { getStripeShippingRate } from '@utils/stripeShipping'
-import { formatPriceWithBgn } from '@utils/func'
-import { normalizeSiteUrl } from '@utils/siteUrls'
 import { STRIPE_PUBLIC_KEY } from 'astro:env/client'
-import { SITE_URL } from 'astro:env/server'
 
 const lang = getLang(Astro.params)
 const translations = getTranslations(Astro.params)
-
-const cart: CartItem[] = (await Astro.session?.get('cart')) ?? []
-
-if (cart.length === 0) {
-  return Astro.redirect(getRelativeLocaleUrl(lang))
-}
-
-const shipping: ShippingInfo | undefined = await Astro.session?.get('shipping')
-
-if (!shipping) {
-  return Astro.redirect(getRelativeLocaleUrl(lang, 'checkout/shipping'))
-}
-
-const cartTotal = getTotalPrice(cart)
-const freeShippingThreshold = await getFreeShippingThreshold()
-const isFreeShipping = cartTotal >= freeShippingThreshold
-const shippingRate = await getStripeShippingRate(
-  isFreeShipping ? 'free' : 'standard',
+const checkout = await prepareCheckout(
+  Astro.session,
+  lang,
+  Astro.url.searchParams.get('session_id'),
 )
-const shippingFeeEur = shippingRate.amountEur
-
-const sessionId = Astro.url.searchParams.get('session_id')
-let clientSecret: string | null = null
-let stripeRedirect: string | null = null
-
-const stripe = getStripe()
-
-const productsSummary = cart
-  .map((item) => {
-    return `${item.name} x ${item.quantity} - ${formatPriceWithBgn(
-      item.price * item.quantity,
-      lang,
-      item.priceBgn ? item.priceBgn * item.quantity : undefined,
-    )}`
-  })
-  .join('\n')
-const productMetadata = Object.fromEntries(
-  cart
-    .slice(0, 20)
-    .map((item, index) => [
-      `product_${index + 1}`,
-      `${item.name} x ${item.quantity} - ${formatPriceWithBgn(
-        item.price * item.quantity,
-        lang,
-        item.priceBgn ? item.priceBgn * item.quantity : undefined,
-      )}`.slice(0, 500),
-    ]),
-)
-
-if (sessionId) {
-  const session = await stripe.checkout.sessions.retrieve(sessionId)
-  clientSecret = session.client_secret ?? null
-} else {
-  const siteUrl = normalizeSiteUrl(SITE_URL).origin
-
-  const lineItems = cart.map((item) => ({
-    price_data: {
-      currency: 'eur',
-      product_data: {
-        name: item.name,
-        images: item.image ? [`${siteUrl}${item.image}`] : [],
-      },
-      unit_amount: Math.round(item.price * 100),
-    },
-    quantity: item.quantity,
-  }))
-
-  const created = await stripe.checkout.sessions.create({
-    mode: 'payment',
-    ui_mode: 'embedded_page',
-    allow_promotion_codes: true,
-    line_items: lineItems,
-    billing_address_collection: 'required',
-    phone_number_collection: {
-      enabled: true,
-    },
-    shipping_options: [
-      {
-        shipping_rate: shippingRate.id,
-      },
-    ],
-    return_url: `${siteUrl}${getRelativeLocaleUrl(lang, 'checkout/success')}?session_id={CHECKOUT_SESSION_ID}`,
-    customer_creation: 'always',
-    metadata: {
-      shipping_office: shipping.office,
-      shipping_fee: shippingFeeEur.toFixed(2),
-      ...(shippingRate.amountBgn
-        ? { shipping_fee_bgn: shippingRate.amountBgn.toFixed(2) }
-        : {}),
-      product_count: String(cart.length),
-      ...productMetadata,
-      products: productsSummary.slice(0, 500),
-    },
-    locale: lang,
-  })
-
-  stripeRedirect = `${getRelativeLocaleUrl(lang, 'checkout')}?session_id=${created.id}`
-}
-
-if (stripeRedirect) {
-  return Astro.redirect(stripeRedirect)
-}
-
-if (!clientSecret) {
-  return Astro.redirect(getRelativeLocaleUrl(lang))
-}
+if (checkout.redirect !== undefined) return Astro.redirect(checkout.redirect)
+const { clientSecret, shippingRate, isFreeShipping, freeShippingThreshold } =
+  checkout
 ---
 
 <CheckoutLayout>
@@ -137,7 +30,7 @@ if (!clientSecret) {
           <span class="text-black">
             {translations.checkout.shippingFee}:
             <Price
-              amount={shippingFeeEur}
+              amount={shippingRate.amountEur}
               amountBgn={shippingRate.amountBgn}
               lang={lang}
             />
