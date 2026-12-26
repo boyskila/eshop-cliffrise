@@ -152,8 +152,8 @@ import SuccessMsg from './SuccessMsg.astro'
           submitButton.disabled = false
           delete dialog.dataset.submitting
         }, 4000)
-      } catch (error) {
-        handleError((error as Error)?.message)
+      } catch {
+        handleError()
       }
     })
   }
