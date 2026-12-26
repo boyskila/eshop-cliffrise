@@ -145,7 +145,7 @@ fixtures and Astro's locale URL builder. The routing settings in
 Run `npm run test:unit -- siteUrls productImages` for canonical and alternate
 URLs, gallery images and product card ordering.
 
-## Playwright coverage
+## Playwright tests
 
 Install Chromium with `npx playwright install chromium`, run a local Redis
 service on port 6379 (or set `REDIS_URL` to an isolated test instance), and
@@ -155,6 +155,39 @@ fixtures. Shipping costs €4.50 below €20 and is free at or above €20.
 The test payment controls simulate payment and cancellation. Signed webhook
 verification runs separately in Vitest. No provider credentials are needed
 for these tests. The production build still requires its usual configuration.
+
+The default run uses two workers across files.
+
+### Worker isolation
+
+Use `test` from `e2e/email-fixtures.ts` for request-only email tests and
+`contactTest` from `e2e/fixtures.ts` for browser tests that send mail.
+Each attempt gets a random `x-test-inbox` UUID shared by its browser and API
+requests. Teardown removes only that inbox. Both inspection and cleanup
+return 400 for an absent or malformed ID and 404 outside test mode.
+Unscoped deliveries have no shared fallback inbox.
+
+Run `npm test -- inbox-isolation session-isolation --workers=3 --repeat-each=3 --retries=0`
+to check simultaneous submissions and independent browser sessions. The
+checkout test pays one order and cancels the other, then checks the saved
+office, confirmation and cart state. To verify the webhook suite without
+browser binaries, point Playwright at an empty browser directory.
+
+```sh
+npx cross-env PLAYWRIGHT_BROWSERS_PATH=./node_modules/.no-browser-installed playwright test checkout/webhook.spec.ts --retries=0
+```
+
+To compare worker counts, run these commands separately. Each builds the
+preview once and runs the full desktop suite twice. Keep port 4321 free
+between commands. Workers in a single run share the preview.
+
+```sh
+npm test -- --project=chromium --workers=1 --repeat-each=2 --retries=0
+npm test -- --project=chromium --workers=2 --repeat-each=2 --retries=0
+npm test -- --project=chromium --workers=3 --repeat-each=2 --retries=0
+```
+
+### Browser coverage
 
 Run `npm run test:coverage` to execute the Chromium suite with browser-side
 JavaScript and TypeScript instrumentation. The command prints a summary and

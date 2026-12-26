@@ -5,7 +5,7 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  workers: 1,
+  workers: 2,
   reporter: [['html', { open: 'never' }], ['list']],
   use: {
     // Keep host explicit and consistent with preview to avoid origin mismatches for actions.
