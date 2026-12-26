@@ -15,7 +15,7 @@ const standard = {
   id: 'shr_standard',
   active: true,
   fixed_amount: { amount: 459, currency: 'eur' },
-  metadata: { bgn_price: '8.98', shipping_free_threshold: '29.76' },
+  metadata: { shipping_free_threshold: '29.76' },
 }
 
 beforeEach(() => {
@@ -55,19 +55,6 @@ describe('shipping configuration', () => {
     )
   })
 
-  it.each(['', ' ', 'NaN', '-1', '8.98 BGN', '8,98', '2.345'])(
-    'rejects invalid bgn_price %j',
-    async (value) => {
-      retrieve.mockResolvedValue({
-        ...standard,
-        metadata: { bgn_price: value },
-      })
-      await expect(getStripeShippingRate('standard')).rejects.toThrow(
-        /shr_standard.*bgn_price/,
-      )
-    },
-  )
-
   it.each([null, undefined, -1, 1.5, NaN, Infinity, '459'])(
     'rejects an invalid fixed amount in cents (%s)',
     async (amount) => {
@@ -105,17 +92,6 @@ describe('shipping configuration', () => {
     )
   })
 
-  it('rejects a nonzero BGN display price for free shipping', async () => {
-    retrieve.mockResolvedValue({
-      ...standard,
-      id: 'shr_free',
-      fixed_amount: { amount: 0, currency: 'eur' },
-    })
-    await expect(getStripeShippingRate('free')).rejects.toThrow(
-      /shr_free.*zero/,
-    )
-  })
-
   it('propagates a Stripe outage instead of assuming free shipping', async () => {
     const error = new Error('Stripe unavailable')
     retrieve.mockRejectedValue(error)
@@ -125,11 +101,10 @@ describe('shipping configuration', () => {
 })
 
 describe('shipping prices', () => {
-  it('converts EUR cents and keeps the configured BGN price in leva', async () => {
+  it('converts EUR cents to major units', async () => {
     expect(await getStripeShippingRate('standard')).toMatchObject({
       id: 'shr_standard',
       amountEur: 4.59,
-      amountBgn: 8.98,
     })
   })
 
@@ -137,7 +112,7 @@ describe('shipping prices', () => {
     ['standard', 459, 4.59],
     ['free', 0, 0],
   ] as const)(
-    'allows a EUR-only %s rate without inventing a BGN amount',
+    'returns the %s rate amount in EUR',
     async (kind, amount, amountEur) => {
       retrieve.mockResolvedValue({
         id: `shr_${kind}`,
@@ -147,23 +122,7 @@ describe('shipping prices', () => {
       })
       expect(await getStripeShippingRate(kind)).toMatchObject({
         amountEur,
-        amountBgn: undefined,
       })
     },
   )
-
-  it('preserves explicit zero prices in both currencies', async () => {
-    retrieve.mockResolvedValue({
-      id: 'shr_free',
-      active: true,
-      fixed_amount: { amount: 0, currency: 'eur' },
-      metadata: { bgn_price: '0.00' },
-    })
-    expect(await getStripeShippingRate('free')).toMatchObject({
-      id: 'shr_free',
-      amountEur: 0,
-      amountBgn: 0,
-    })
-    expect(retrieve).toHaveBeenCalledExactlyOnceWith('shr_free')
-  })
 })
