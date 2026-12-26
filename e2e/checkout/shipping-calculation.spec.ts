@@ -72,6 +72,72 @@ const selectOffice = (page: Page, officeId: number, officeName: string) =>
   )
 
 test.describe('Checkout - Shipping', () => {
+  test('recovers from an empty office search and completes payment with the chosen office', async ({
+    page,
+  }) => {
+    await openCartAndProceedToShipping(page)
+    const search = page.getByRole('combobox')
+    await expect(page.locator('[data-office-search][data-hydrated="true"]')).toBeVisible()
+    await Promise.all([
+      waitForActionResponse(page, 'searchOffices'),
+      search.fill('Nowhere'),
+    ])
+    await expect(page.getByText('No offices found')).toBeVisible()
+    await continueToPayment(page).click()
+    await expect(page.locator('#error-office')).toBeVisible()
+    await search.fill('Burgas')
+    await expect(
+      page.getByRole('option', { name: /Burgas.*Ivan Bogorov St/ }),
+    ).toBeVisible()
+    await search.press('ArrowDown')
+    await search.press('Enter')
+    await expect(page.locator('#speedy-office-name')).toHaveText('Burgas')
+    await expect(page.locator('#speedy-fee')).toContainText('€4.50')
+    await submitShipping(page)
+    await expect(
+      page.locator('#checkout-shipping-summary'),
+    ).toContainText(/Shipping:\s*€4\.50/)
+    await page.getByRole('button', { name: 'Pay test order' }).click()
+    await expect(page).toHaveURL('/en/checkout/success/')
+    const confirmation = page.getByRole('heading', { name: 'Thank You!' })
+    await expect(confirmation).toBeVisible()
+    await page.reload()
+    await expect(confirmation).toBeVisible()
+    await expect(page.getByText(/buyer@example.com/)).toBeVisible()
+    await gotoAndWaitForCart(page, PRODUCT_URL)
+    await expect(
+      page.getByRole('button', { name: 'Shopping cart with 0 items' }),
+    ).toBeVisible()
+  })
+
+  test('a cancelled payment leaves the cart available and saves no confirmation', async ({
+    page,
+  }) => {
+    await openCartAndProceedToShipping(page)
+    const search = page.getByRole('combobox')
+    await expect(page.locator('[data-office-search][data-hydrated="true"]')).toBeVisible()
+    await Promise.all([
+      waitForActionResponse(page, 'searchOffices'),
+      search.fill('Burgas'),
+    ])
+    await page.getByRole('option', { name: /Burgas/ }).click()
+    await submitShipping(page)
+    const id = new URL(page.url()).searchParams.get('session_id')
+    await page.getByRole('button', { name: 'Cancel test payment' }).click()
+    await expect(page).toHaveURL('/en/checkout/success/?session_id=' + id)
+    const error = page.getByRole('heading', { name: /Something went wrong/ })
+    await expect(error).toBeVisible()
+    await page.goto('/en/checkout/success/')
+    await expect(error).toBeVisible()
+    await gotoAndWaitForCart(page, PRODUCT_URL)
+    await expect(
+      page.getByRole('button', {
+        name: 'Shopping cart with 1 item',
+        exact: true,
+      }),
+    ).toBeVisible()
+  })
+
   test('navigates from product page through cart to shipping form', async ({
     page,
   }) => {

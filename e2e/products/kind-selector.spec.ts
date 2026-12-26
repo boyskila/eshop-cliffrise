@@ -1,4 +1,9 @@
-import { test, expect, waitForHydration } from '../fixtures'
+import {
+  test,
+  expect,
+  waitForActionResponse,
+  waitForHydration,
+} from '../fixtures'
 
 const TSHIRT_URL = '/en/products/4/'
 const BEANIE_URL = '/en/products/5/'
@@ -48,6 +53,27 @@ test.describe('Kind Selector', () => {
     await expect(addToCart).toBeDisabled()
     await kindOptions.first().click()
     await expect(addToCart).toBeEnabled()
+  })
+
+  test('adds the selected variant and shows its notification', async ({
+    page,
+  }) => {
+    const kindOptions = page.locator('[data-kind-option]')
+    const addToCart = page.locator('[data-add-to-cart-button]')
+    await waitForHydration(addToCart)
+
+    await kindOptions.nth(1).click()
+    await Promise.all([
+      waitForActionResponse(page, 'addToCart'),
+      addToCart.click(),
+    ])
+
+    await expect(
+      page.getByRole('button', { name: 'Shopping cart with 1 item' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'T‑Shirt with a Cause (M)' }),
+    ).toBeVisible()
   })
 
   test('clicking a kind option keeps buttons disabled when product is out of stock', async ({

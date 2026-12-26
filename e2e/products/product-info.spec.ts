@@ -30,6 +30,18 @@ test.describe('Product Info', () => {
     await expect(container).toContainText('12.99')
   })
 
+  test('formats product prices for each storefront language', async ({
+    page,
+  }) => {
+    const product = page.locator('[data-product-container]')
+
+    await page.goto('/en/products/1/')
+    await expect(product.getByText('€12.99', { exact: true })).toBeVisible()
+
+    await page.goto('/bg/products/1/')
+    await expect(product.getByText('12,99 €', { exact: true })).toBeVisible()
+  })
+
   test('displays the free delivery banner', async ({ page }) => {
     const banner = page.locator('[data-product-free-delivery-banner]')
 
