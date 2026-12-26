@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from '../fixtures'
 
 test.describe('Products Carousel - Links', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,6 +7,11 @@ test.describe('Products Carousel - Links', () => {
 
   test('each product image links to its product page', async ({ page }) => {
     const carousel = page.locator('#products')
+    // The links render on the server. Slide controls appear after client:visible hydration.
+    await carousel.scrollIntoViewIfNeeded()
+    await expect(
+      carousel.getByRole('button', { name: 'Go to slide 1', exact: true }),
+    ).toBeVisible()
     const imageLinks = carousel.locator('a:has([data-product-card-image])')
     const count = await imageLinks.count()
 
@@ -64,7 +69,9 @@ test.describe('Products Carousel - Links', () => {
     }
   })
 
-  test('product links use the explicit Bulgarian language', async ({ page }) => {
+  test('product links use the explicit Bulgarian language', async ({
+    page,
+  }) => {
     await page.goto('/bg/')
 
     const carousel = page.locator('#products')

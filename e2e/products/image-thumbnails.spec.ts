@@ -1,6 +1,22 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '../fixtures'
 
 const PRODUCT_URL = '/en/products/1/'
+
+const getGallery = async (page: Page) => {
+  const mainImage = page.locator('#product-main-image')
+  const thumbnails = page.locator('button[data-product-thumbnail]')
+  await expect(thumbnails).toHaveCount(2)
+  const sources = await thumbnails.evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute('data-image-src') ?? ''),
+  )
+  expect(sources).toEqual([
+    expect.stringMatching(/\S/),
+    expect.stringMatching(/\S/),
+  ])
+  expect(sources[0]).not.toBe(sources[1])
+  await expect(mainImage).toHaveAttribute('src', sources[0])
+  return { mainImage, thumbnails, sources }
+}
 
 test.describe('Image Thumbnails', () => {
   test.beforeEach(async ({ page }) => {
@@ -10,42 +26,29 @@ test.describe('Image Thumbnails', () => {
   test('clicking a thumbnail updates the main product image', async ({
     page,
   }) => {
-    const mainImage = page.locator('#product-main-image')
-    const thumbnails = page.locator('[data-product-thumbnail]')
-
-    const count = await thumbnails.count()
-    if (count < 2) return
-
-    const expectedSrc = await thumbnails.nth(1).getAttribute('data-image-src')
+    const { mainImage, thumbnails, sources } = await getGallery(page)
     await thumbnails.nth(1).click()
-    await expect(mainImage).toHaveAttribute('src', expectedSrc!)
+    await expect(mainImage).toHaveAttribute('src', sources[1])
   })
 
   test('clicking the same thumbnail keeps the image unchanged', async ({
     page,
   }) => {
-    const mainImage = page.locator('#product-main-image')
-    const thumbnails = page.locator('[data-product-thumbnail]')
-
-    await thumbnails.first().click()
-    const src = await thumbnails.first().getAttribute('data-image-src')
-    await expect(mainImage).toHaveAttribute('src', src!)
-
-    await thumbnails.first().click()
-    await expect(mainImage).toHaveAttribute('src', src!)
+    const { mainImage, thumbnails, sources } = await getGallery(page)
+    await thumbnails.last().click()
+    await expect(mainImage).toHaveAttribute('src', sources[1])
+    await thumbnails.last().click()
+    await expect(mainImage).toHaveAttribute('src', sources[1])
   })
 
   test('each thumbnail click updates the main image to match', async ({
     page,
   }) => {
-    const mainImage = page.locator('#product-main-image')
-    const thumbnails = page.locator('[data-product-thumbnail]')
-    const count = await thumbnails.count()
-
-    for (let i = 0; i < count; i++) {
+    const { mainImage, thumbnails, sources } = await getGallery(page)
+    // Start on the second thumbnail so each click must change the image.
+    for (const i of [1, 0]) {
       await thumbnails.nth(i).click()
-      const expectedSrc = await thumbnails.nth(i).getAttribute('data-image-src')
-      await expect(mainImage).toHaveAttribute('src', expectedSrc!)
+      await expect(mainImage).toHaveAttribute('src', sources[i])
     }
   })
 })
@@ -56,22 +59,18 @@ test.describe('Image Thumbnails - Page navigation', () => {
   }) => {
     await page.goto(PRODUCT_URL)
 
-    const thumbnails = page.locator('[data-product-thumbnail]')
-    const count = await thumbnails.count()
-    if (count < 2) return
-
-    await thumbnails.last().click()
+    const before = await getGallery(page)
+    await before.thumbnails.last().click()
+    await expect(before.mainImage).toHaveAttribute('src', before.sources[1])
 
     // Navigate away and back
     await page.goto('/bg/')
+    await expect(page).toHaveURL('/bg/')
     await page.goto(PRODUCT_URL)
 
-    const mainImage = page.locator('#product-main-image')
-    const thumbnails2 = page.locator('[data-product-thumbnail]')
-
-    const expectedSrc = await thumbnails2.last().getAttribute('data-image-src')
-    await thumbnails2.last().click()
-    await expect(mainImage).toHaveAttribute('src', expectedSrc!)
+    const after = await getGallery(page)
+    await after.thumbnails.last().click()
+    await expect(after.mainImage).toHaveAttribute('src', after.sources[1])
   })
 })
 
@@ -80,21 +79,11 @@ test.describe('Localized product images', () => {
     page,
   }) => {
     await page.goto('/en/products/1/')
-    const englishImages = await page
-      .locator('[data-product-thumbnail]')
-      .evaluateAll((thumbnails) =>
-        thumbnails.map((thumbnail) => thumbnail.getAttribute('data-image-src')),
-      )
+    const { sources: englishImages } = await getGallery(page)
 
     await page.goto('/bg/products/1/')
-    const bulgarianImages = await page
-      .locator('[data-product-thumbnail]')
-      .evaluateAll((thumbnails) =>
-        thumbnails.map((thumbnail) => thumbnail.getAttribute('data-image-src')),
-      )
+    const { sources: bulgarianImages } = await getGallery(page)
 
-    expect(englishImages).toHaveLength(2)
-    expect(bulgarianImages).toHaveLength(2)
     expect(englishImages[0]).not.toBe(bulgarianImages[0])
     expect(englishImages[1]).toBe(bulgarianImages[1])
   })

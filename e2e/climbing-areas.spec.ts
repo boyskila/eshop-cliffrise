@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { setGrade } from './climbing-filter'
 
 const routeOnePoint = (route: SVGAElement) => {
@@ -117,6 +117,22 @@ test.describe('Climbing areas page', () => {
       '/en/climbing-guide/shkolata/#shkolata-route-7',
     )
     await expect(page.locator('#shkolata-route-7')).toBeInViewport()
+  })
+
+  test('reveals a filtered route opened from a map bookmark', async ({
+    page,
+  }) => {
+    await page.goto('/en/climbing-guide/shkolata/')
+    await setGrade(page, 'Minimum', '7b+')
+    await expect(page.locator('[data-map-route="7"]')).toBeHidden()
+
+    await page.evaluate(() => {
+      window.location.hash = 'shkolata-map-route-7'
+    })
+
+    const route = page.locator('[data-map-route="7"]')
+    await expect(route).toBeVisible()
+    await expect(route).toHaveAttribute('data-pinned', '')
   })
 
   test('shows and filters the interactive Roofs topo', async ({ page }) => {
@@ -911,6 +927,37 @@ test.describe('Climbing areas page', () => {
     await expect(nextRoute).toHaveAttribute('data-pinned', '')
   })
 
+  test('Escape from route details returns focus to the map', async ({
+    page,
+  }) => {
+    await page.goto('/en/climbing-guide/zaslona/')
+    await page.getByRole('link', { name: 'Show Отряд 13 on the map' }).click()
+    await expect(page.locator('[data-selected-info]')).toBeVisible()
+
+    await page.getByRole('link', { name: 'View route' }).focus()
+    await page.keyboard.press('Escape')
+
+    await expect(page.locator('[data-map-viewport]')).toBeFocused()
+    await expect(page.locator('[data-selected-info]')).toBeHidden()
+  })
+
+  test('modifier-clicking a route table link opens its map bookmark separately', async ({
+    page,
+  }) => {
+    await page.goto('/en/climbing-guide/zaslona/')
+    const routeLink = page.getByRole('link', {
+      name: 'Show Отряд 13 on the map',
+    })
+    const popupPromise = page.context().waitForEvent('page')
+
+    await routeLink.click({ modifiers: ['Control'] })
+
+    const popup = await popupPromise
+    await expect(popup).toHaveURL(/#zaslona-map-route-1$/)
+    await expect(page.locator('[data-pinned]')).toHaveCount(0)
+    await popup.close()
+  })
+
   test('previews both parts of a route with an extension', async ({ page }) => {
     await page.goto('/en/climbing-guide/zaslona/')
     const map = page.locator('[data-climbing-map]:visible')
@@ -1042,18 +1089,69 @@ test.describe('Climbing areas page', () => {
       await expect(page.locator('[data-highlighted]')).toHaveCount(0)
     })
 
+    test('selects the route when tapping its map marker', async ({ page }) => {
+      await page.goto('/en/climbing-guide/zaslona/')
+      const viewport = page.locator('[data-map-viewport]')
+      const marker = page.locator('[data-map-marker="1"]')
+      await marker.scrollIntoViewIfNeeded()
+
+      const point = await marker.evaluate((element) => {
+        const bounds = element.getBoundingClientRect()
+        return {
+          x: bounds.left + bounds.width / 2,
+          y: bounds.top + bounds.height / 2,
+        }
+      })
+      await viewport.evaluate((element, point) => {
+        element.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: point.x,
+            clientY: point.y,
+          }),
+        )
+        element.dispatchEvent(
+          new MouseEvent('click', {
+            bubbles: true,
+            cancelable: true,
+            detail: 1,
+            clientX: point.x,
+            clientY: point.y,
+          }),
+        )
+      }, point)
+
+      await expect(page.locator('[data-pinned]')).toHaveAttribute(
+        'data-map-route',
+        '1',
+      )
+    })
+
     test('selects a matching upper pitch from a retained lower line', async ({
       page,
     }) => {
       await page.goto('/en/climbing-guide/blue-wheel/')
       await setGrade(page, 'Minimum', '8b')
-      const lowerPitch = page.locator('[data-supporting-pitch="25"]')
-      await lowerPitch.evaluate((pitch) =>
-        pitch.scrollIntoView({ block: 'center', inline: 'center' }),
+      const viewport = page.locator('[data-map-viewport]')
+      const lowerPitch = viewport.locator('[data-supporting-pitch="25"]')
+      await expect(lowerPitch).toHaveAttribute('data-supported-route', '27')
+
+      // Filtering zooms and pans the map over separate frames. Center the
+      // viewer and wait for the line to stabilize before measuring the tap.
+      await viewport.evaluate((element) =>
+        element.scrollIntoView({ block: 'center', behavior: 'instant' }),
       )
+      await expect(lowerPitch).toBeInViewport()
+      await lowerPitch.scrollIntoViewIfNeeded()
       const point = await lowerPitch.evaluate(blueWheelLowerPitchPoint)
 
       await page.touchscreen.tap(point.x, point.y)
+      await expect(viewport.locator('[data-pinned]')).toHaveAttribute(
+        'data-map-route',
+        '27',
+      )
       await expect(
         page.locator('[data-selected-info]').locator('[data-preview-name]'),
       ).toHaveText(['27. Четпром L3'])

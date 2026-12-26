@@ -1,30 +1,11 @@
-import { test, expect, type Locator } from '@playwright/test'
+import { test, expect, waitForHydration } from '../fixtures'
 
 // Chunky Chalk (id=1) has no kind options, so buttons are enabled by default
 const PRODUCT_URL = '/en/products/1/'
 
-const clickQuantityButtonUntil = async (
-  button: Locator,
-  output: Locator,
-  quantity: string,
-) => {
-  await expect(async () => {
-    if ((await output.textContent()) !== quantity) {
-      await button.click()
-    }
-
-    await expect(output).toHaveText(quantity, { timeout: 500 })
-  }).toPass({ timeout: 5000 })
-}
-
 test.describe('Quantity Controls - Accessibility', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(PRODUCT_URL)
-  })
-
-  test.afterEach(async ({ page }) => {
-    // Reset quantity to 1 for test isolation
-    await page.close()
   })
 
   test('quantity controls are wrapped in a labeled group', async ({ page }) => {
@@ -61,11 +42,9 @@ test.describe('Quantity Controls - Accessibility', () => {
 
   test('icon SVGs are hidden from screen readers', async ({ page }) => {
     const group = page.getByRole('group', { name: /quantity/i })
-    const svgs = group.locator('svg')
-    const count = await svgs.count()
-
-    for (let i = 0; i < count; i++) {
-      await expect(svgs.nth(i)).toHaveAttribute('aria-hidden', 'true')
+    for (const name of [/decrease quantity/i, /increase quantity/i]) {
+      const icon = group.getByRole('button', { name }).locator('svg')
+      await expect(icon).toHaveAttribute('aria-hidden', 'true')
     }
   })
 })
@@ -73,6 +52,11 @@ test.describe('Quantity Controls - Accessibility', () => {
 test.describe('Quantity Controls - Functionality', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(PRODUCT_URL)
+    const group = page.getByRole('group', {
+      name: /quantity for chunky chalk/i,
+    })
+    await group.scrollIntoViewIfNeeded()
+    await waitForHydration(group)
   })
 
   test('quantity starts at 1', async ({ page }) => {
@@ -86,9 +70,11 @@ test.describe('Quantity Controls - Functionality', () => {
     })
     const output = page.locator('output')
 
-    await clickQuantityButtonUntil(increaseBtn, output, '2')
-
-    await clickQuantityButtonUntil(increaseBtn, output, '3')
+    await expect(output).toHaveText('1')
+    await increaseBtn.click()
+    await expect(output).toHaveText('2')
+    await increaseBtn.click()
+    await expect(output).toHaveText('3')
   })
 
   test('decrease button decrements quantity', async ({ page }) => {
@@ -100,11 +86,13 @@ test.describe('Quantity Controls - Functionality', () => {
     })
     const output = page.locator('output')
 
-    await clickQuantityButtonUntil(increaseBtn, output, '2')
-
-    await clickQuantityButtonUntil(increaseBtn, output, '3')
-
-    await clickQuantityButtonUntil(decreaseBtn, output, '2')
+    await expect(output).toHaveText('1')
+    await increaseBtn.click()
+    await expect(output).toHaveText('2')
+    await increaseBtn.click()
+    await expect(output).toHaveText('3')
+    await decreaseBtn.click()
+    await expect(output).toHaveText('2')
   })
 
   test('quantity cannot go below 1', async ({ page }) => {
@@ -116,6 +104,7 @@ test.describe('Quantity Controls - Functionality', () => {
     await expect(output).toHaveText('1')
 
     await decreaseBtn.click()
+    await expect(output).toHaveText('1')
     await decreaseBtn.click()
     await expect(output).toHaveText('1')
   })
