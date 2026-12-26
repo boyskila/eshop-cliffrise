@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 test.describe('About section profile links', () => {
   test('founder names link to dedicated pages', async ({ page }) => {
