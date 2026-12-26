@@ -1,5 +1,4 @@
 import type { CartItem } from '@actions'
-import { isPresent } from './func'
 
 export const getCartCount = (cart: CartItem[] = []) => {
   return cart.reduce((sum, { quantity }) => sum + quantity, 0)
@@ -14,13 +13,3 @@ export const getTotalPriceCents = (cart: CartItem[]) =>
 
 export const getTotalPrice = (cart: CartItem[]) =>
   getTotalPriceCents(cart) / 100
-
-export const getTotalPriceBgn = (cart: CartItem[]) => {
-  if (cart.some(({ priceBgn }) => !isPresent(priceBgn))) {
-    return undefined
-  }
-
-  return cart.reduce((sum, { priceBgn, quantity }) => {
-    return sum + priceBgn! * quantity
-  }, 0)
-}

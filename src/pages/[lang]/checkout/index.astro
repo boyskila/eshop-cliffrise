@@ -29,11 +29,7 @@ const { clientSecret, shippingRate, isFreeShipping, freeShippingThreshold } =
         <div>
           <span id="checkout-shipping-summary" class="text-black">
             {translations.checkout.shippingFee}:
-            <Price
-              amount={shippingRate.amountEur}
-              amountBgn={shippingRate.amountBgn}
-              lang={lang}
-            />
+            <Price amount={shippingRate.amountEur} lang={lang} />
           </span>
           <span class="text-gray-500 ml-2">
             — {translations.checkout.freeShippingThreshold}{' '}

@@ -34,7 +34,6 @@ const stripeProductMetadataSchema = z.object({
     .pipe(z.number().optional())
     .optional(),
   'out-of-stock': z.string().optional(),
-  bgn_price: z.coerce.number().positive().optional(),
 })
 
 const productImageListSchema = z.array(z.string().min(1))
@@ -105,6 +104,5 @@ export const parseProductCatalogMetadata = (
     slug: parsed.slug,
     carouselOrder: parsed['carousel-order'],
     outOfStock: parsed['out-of-stock'] === 'true',
-    bgnPrice: parsed.bgn_price,
   }
 }

@@ -9,9 +9,8 @@ export const checkout = {
       officeId: z.coerce.number(),
     }),
     handler: async () => {
-      const { amountEur: fee, amountBgn: feeBgn } =
-        await getStripeShippingRate('standard')
-      return { fee, feeBgn }
+      const { amountEur: fee } = await getStripeShippingRate('standard')
+      return { fee }
     },
   }),
   saveShipping: defineAction({
