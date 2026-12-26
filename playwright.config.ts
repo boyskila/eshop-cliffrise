@@ -51,6 +51,6 @@ export default defineConfig({
     command:
       "node -e \"require('node:fs').rmSync('dist-playwright', { recursive: true, force: true })\" && node ./node_modules/astro/bin/astro.mjs build --mode test --force && node --import ./e2e/providers/speedy.ts ./node_modules/astro/bin/astro.mjs preview --mode test --host 127.0.0.1 --port 4321",
     url: `http://127.0.0.1:4321`,
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.VITE_COVERAGE !== 'true',
   },
 })
