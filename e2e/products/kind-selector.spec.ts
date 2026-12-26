@@ -57,6 +57,7 @@ test.describe('Kind Selector', () => {
 
   test(
     'adds the selected variant and shows its notification',
+    { tag: '@mobile-smoke' },
     async ({ page }) => {
       const kindOptions = page.locator('[data-kind-option]')
       const addToCart = page.locator('[data-add-to-cart-button]')

@@ -14,8 +14,10 @@ import {
 test.describe('Checkout journey', () => {
   test(
     'full journey from product to empty cart on refresh',
+    { tag: '@mobile-smoke' },
     async ({ page }) => {
       await openCartAndProceedToShipping(page)
+      await page.getByRole('button', { name: 'Accept', exact: true }).click()
 
       await chooseBurgas(page)
       await expect(page.locator('#speedy-fee')).toContainText(/€4\.50/, {
