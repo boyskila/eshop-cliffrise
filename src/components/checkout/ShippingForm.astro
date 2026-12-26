@@ -94,7 +94,7 @@ const { lang, text, initialShipping, isFreeShipping } = Astro.props
 
 <script>
   import { actions } from 'astro:actions'
-  import { formatPriceWithBgn, isPresent } from '../../utils/func'
+  import { formatPrice, isPresent } from '../../utils/func'
   import type { Locale } from '@types'
 
   const backLink = document.getElementById('back-to-shop') as HTMLAnchorElement
@@ -153,7 +153,7 @@ const { lang, text, initialShipping, isFreeShipping } = Astro.props
 
   const calculateFee = async (officeId: number) => {
     if (isFreeShipping) {
-      officeFeeElement.textContent = `${feeLabel} ${formatPriceWithBgn(0, form.dataset.lang as Locale, 0)}`
+      officeFeeElement.textContent = `${feeLabel} ${formatPrice(0, form.dataset.lang as Locale)}`
       return
     }
     officeFeeElement.textContent = calculatingFee
@@ -163,7 +163,7 @@ const { lang, text, initialShipping, isFreeShipping } = Astro.props
       })
       const fee = data?.fee
       officeFeeElement.textContent = isPresent(fee)
-        ? `${feeLabel} ${formatPriceWithBgn(fee, form.dataset.lang as Locale, data?.feeBgn)}`
+        ? `${feeLabel} ${formatPrice(fee, form.dataset.lang as Locale)}`
         : ''
     } catch {
       officeFeeElement.textContent = ''

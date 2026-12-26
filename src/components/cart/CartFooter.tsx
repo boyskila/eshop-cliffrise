@@ -1,5 +1,5 @@
 import { cart } from '@signals/cart'
-import { getTotalPrice, getTotalPriceBgn } from '@utils/cart'
+import { getTotalPrice } from '@utils/cart'
 import { CheckoutButton } from '@components/checkout/CheckoutButton'
 import type { Locale } from '@types'
 import { Price } from '@components/ui/Price'
@@ -21,10 +21,8 @@ export const CartFooter = (props: Props) => {
         </span>
         <Price
           amount={getTotalPrice(cart())}
-          amountBgn={getTotalPriceBgn(cart())}
           lang={props.lang}
           class="text-2xl md:text-3xl font-bold text-stone-900"
-          bgnClass="text-xl md:text-2xl"
         />
       </div>
       <CheckoutButton lang={props.lang} text={props.text.checkout} />

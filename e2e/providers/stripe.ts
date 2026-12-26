@@ -23,7 +23,7 @@ export default class TestStripe {
         id,
         active: true,
         fixed_amount: { amount: free ? 0 : 450, currency: 'eur' },
-        metadata: { shipping_free_threshold: '20.00', bgn_price: free ? '0' : '8.80' },
+        metadata: { shipping_free_threshold: '20.00' },
       }
     },
   }

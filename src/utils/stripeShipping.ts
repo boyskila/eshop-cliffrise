@@ -50,12 +50,7 @@ export const getStripeShippingRate = async (kind: ShippingRateKind) => {
     )
   }
 
-  const rawBgn = rate.metadata?.bgn_price
-  const bgnPrice =
-    rawBgn === undefined
-      ? undefined
-      : parseShippingPrice(rate.id, 'bgn_price', rawBgn)
-  if (kind === 'free' && (amount !== 0 || (bgnPrice ?? 0) !== 0)) {
+  if (kind === 'free' && amount !== 0) {
     throw new Error(
       `Stripe shipping rate "${rate.id}" must be zero for free shipping`,
     )
@@ -64,7 +59,6 @@ export const getStripeShippingRate = async (kind: ShippingRateKind) => {
   return {
     id: rate.id,
     amountEur: amount / 100,
-    amountBgn: bgnPrice,
     metadata: rate.metadata ?? {},
   }
 }

@@ -38,7 +38,6 @@ export const CartNotifications = ({ text, lang }: Props) => {
                     <h4 class="font-bold text-lg">{notification.name}</h4>
                     <Price
                       amount={notification.price}
-                      amountBgn={notification.priceBgn}
                       lang={lang}
                       class="text-[19px] font-bold"
                     />

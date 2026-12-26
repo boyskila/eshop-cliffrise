@@ -2,7 +2,7 @@ import type { APIContext } from 'astro'
 import { getRelativeLocaleUrl } from 'astro:i18n'
 import { SITE_URL } from 'astro:env/server'
 import type { Locale, ShippingInfo } from '@types'
-import { formatPriceWithBgn } from '@utils/func'
+import { formatPrice } from '@utils/func'
 import { getShippingEligibility } from '@utils/shipping'
 import { normalizeSiteUrl } from '@utils/siteUrls'
 import { getStripeShippingRate } from '@utils/stripeShipping'
@@ -37,11 +37,7 @@ export async function prepareCheckout(
 
   const siteUrl = normalizeSiteUrl(SITE_URL).origin
   const products = cart.map((item) => {
-    const price = formatPriceWithBgn(
-      item.price * item.quantity,
-      lang,
-      item.priceBgn ? item.priceBgn * item.quantity : undefined,
-    )
+    const price = formatPrice(item.price * item.quantity, lang)
     return `${item.name} x ${item.quantity} - ${price}`
   })
   const created = await sessions.create({
@@ -67,9 +63,6 @@ export async function prepareCheckout(
     metadata: {
       shipping_office: shipping.office,
       shipping_fee: shippingRate.amountEur.toFixed(2),
-      ...(shippingRate.amountBgn !== undefined
-        ? { shipping_fee_bgn: shippingRate.amountBgn.toFixed(2) }
-        : {}),
       product_count: String(cart.length),
       ...Object.fromEntries(
         products

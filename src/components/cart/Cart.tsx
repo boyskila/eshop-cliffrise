@@ -92,7 +92,6 @@ export const Cart = (props: Props) => {
                       <div class="flex justify-between">
                         <Price
                           amount={item.price}
-                          amountBgn={item.priceBgn}
                           lang={props.lang}
                           class="font-bold text-xl ml-1"
                         />

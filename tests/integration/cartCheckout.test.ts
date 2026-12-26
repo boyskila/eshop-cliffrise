@@ -52,10 +52,7 @@ beforeEach(() => {
   retrieveRate.mockReset().mockImplementation(async (id: string) => ({
     id,
     fixed_amount: { amount: id === 'shr_free' ? 0 : 450, currency: 'eur' },
-    metadata: {
-      shipping_free_threshold: '50',
-      bgn_price: id === 'shr_free' ? '0' : '8.80',
-    },
+    metadata: { shipping_free_threshold: '50' },
   }))
   vi.mocked(getProducts)
     .mockReset()
@@ -320,7 +317,6 @@ describe('checkout preparation', () => {
       metadata: {
         shipping_office: 'Sofia',
         shipping_fee: '4.50',
-        shipping_fee_bgn: '8.80',
         product_count: '2',
         product_1: 'Chunky Chalk x 2 - €25.98',
         product_2: 'Shirt (L) x 1 - €10.00',
@@ -336,7 +332,6 @@ describe('checkout preparation', () => {
       createCartItem({
         id: String(index),
         price: 2,
-        priceBgn: 4,
         name: 'A'.repeat(510),
         image: '',
       }),
@@ -349,7 +344,6 @@ describe('checkout preparation', () => {
     expect(payload.line_items[0].price_data.product_data.images).toEqual([])
     expect(payload.shipping_options).toEqual([{ shipping_rate: 'shr_free' }])
     expect(payload.metadata.shipping_fee).toBe('0.00')
-    expect(payload.metadata.shipping_fee_bgn).toBe('0.00')
     expect(payload.metadata.product_count).toBe('25')
     expect(payload.metadata.product_20).toHaveLength(500)
     expect(payload.metadata).not.toHaveProperty('product_21')
@@ -390,11 +384,11 @@ describe('checkout preparation', () => {
 })
 
 describe('checkout sessions', () => {
-  it('quotes the standard fee in both currencies without modifying the session', async () => {
+  it('quotes the standard fee in EUR without modifying the session', async () => {
     const ctx = shopper()
     expect(
       await checkout.getShippingRate.orThrow.call(ctx, { officeId: '115' }),
-    ).toEqual({ fee: 4.5, feeBgn: 8.8 })
+    ).toEqual({ fee: 4.5 })
     expect(retrieveRate).toHaveBeenCalledExactlyOnceWith('shr_standard')
     expect(ctx.session.set).not.toHaveBeenCalled()
   })

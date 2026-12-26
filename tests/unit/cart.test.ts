@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createCartItem } from './cartHelpers'
-import {
-  getCartCount,
-  getTotalPrice,
-  getTotalPriceBgn,
-} from '../../src/utils/cart'
+import { getCartCount, getTotalPrice } from '../../src/utils/cart'
 
 describe('cart calculations', () => {
   it('counts item quantities and defaults to an empty cart', () => {
@@ -25,22 +21,5 @@ describe('cart calculations', () => {
         createCartItem({ id: '2', price: 4.95, quantity: 2 }),
       ]),
     ).toBeCloseTo(48.87, 2)
-  })
-
-  it('returns a BGN total only when every item has a BGN price', () => {
-    expect(
-      getTotalPriceBgn([
-        createCartItem({ priceBgn: 20, quantity: 2 }),
-        createCartItem({ id: '2', priceBgn: 5, quantity: 3 }),
-      ]),
-    ).toBe(55)
-
-    expect(
-      getTotalPriceBgn([
-        createCartItem({ priceBgn: 20 }),
-        createCartItem({ id: '2' }),
-      ]),
-    ).toBeUndefined()
-    expect(getTotalPriceBgn([])).toBe(0)
   })
 })
