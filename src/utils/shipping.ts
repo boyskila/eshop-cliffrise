@@ -1,17 +1,26 @@
-import { getStripeShippingRate } from '@utils/stripeShipping'
+import type { CartItem } from '@actions'
+import { getTotalPriceCents } from '@utils/cart'
+import {
+  getStripeShippingRate,
+  parseShippingPrice,
+} from '@utils/stripeShipping'
 
-const FREE_SHIPPING_THRESHOLD_METADATA_KEY = 'shipping_free_threshold'
+const getStandardShipping = async () => {
+  const standardRate = await getStripeShippingRate('standard')
+  const freeShippingThreshold = parseShippingPrice(
+    standardRate.id,
+    'shipping_free_threshold',
+    standardRate.metadata.shipping_free_threshold,
+  )
+  return { standardRate, freeShippingThreshold }
+}
 
-export const getFreeShippingThreshold = async () => {
-  const shippingRate = await getStripeShippingRate('standard')
-  const raw = shippingRate.metadata[FREE_SHIPPING_THRESHOLD_METADATA_KEY]
-  const threshold = raw ? parseFloat(raw) : NaN
+export const getFreeShippingThreshold = async () =>
+  (await getStandardShipping()).freeShippingThreshold
 
-  if (!Number.isFinite(threshold)) {
-    throw new Error(
-      `Stripe shipping rate "${shippingRate.id}" metadata.${FREE_SHIPPING_THRESHOLD_METADATA_KEY} must be a number`,
-    )
-  }
-
-  return threshold
+export const getShippingEligibility = async (cart: CartItem[]) => {
+  const { standardRate, freeShippingThreshold } = await getStandardShipping()
+  const isFreeShipping =
+    getTotalPriceCents(cart) >= Math.round(freeShippingThreshold * 100)
+  return { standardRate, freeShippingThreshold, isFreeShipping }
 }
