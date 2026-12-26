@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test, type APIRequestContext } from './fixtures'
 import { getLocalizedAlternates } from '../src/utils/siteUrls'
 
 const canonicalOrigin = 'https://cliffrise.com'
@@ -108,6 +108,46 @@ test.describe('Localized SEO routing', () => {
     expect(bulgarianSeoLinks.canonical).toBe(expectedAlternates.bg)
     expect(englishSeoLinks.alternates).toEqual(expectedAlternates)
     expect(bulgarianSeoLinks.alternates).toEqual(expectedAlternates)
+  })
+
+  test('product structured data matches the localized page and EUR offer', async ({
+    page,
+  }) => {
+    for (const [locale, language, name] of [
+      ['en', 'en-US', 'Chunky Chalk'],
+      ['bg', 'bg-BG', 'Сух магнезий на бучка'],
+    ]) {
+      const path = `/${locale}/products/1/`
+      await page.goto(path)
+      const canonical = canonicalOrigin + path
+      const schema = page.locator('script[type="application/ld+json"]')
+      await expect(schema).toHaveCount(1)
+      const document = JSON.parse(await schema.innerText())
+      expect(document['@context']).toBe('https://schema.org')
+      expect(document['@graph']).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            '@type': 'WebPage',
+            '@id': canonical,
+            inLanguage: language,
+          }),
+          expect.objectContaining({
+            '@type': 'Product',
+            '@id': canonical + '#product',
+            name,
+            url: canonical,
+            inLanguage: language,
+            mainEntityOfPage: { '@id': canonical },
+            offers: expect.objectContaining({
+              url: canonical,
+              price: '12.99',
+              priceCurrency: 'EUR',
+              availability: 'https://schema.org/InStock',
+            }),
+          }),
+        ]),
+      )
+    }
   })
 
   test('product category pages use localized canonicals and alternates', async ({
