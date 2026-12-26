@@ -4,6 +4,13 @@ export const openContactFormModal = async (
   page: Page,
   buttonName: RegExp = /contact us|свържи се с нас/i,
 ) => {
+  // Keep the modal tests independent of the external Turnstile script.
+  await page.route(
+    'https://challenges.cloudflare.com/turnstile/**',
+    (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: '' }),
+    { times: 1 },
+  )
   const dialog = page.locator('#contactFormModal')
   const openButton = page.getByRole('button', { name: buttonName })
   await openButton.click()
