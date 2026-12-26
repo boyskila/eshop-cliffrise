@@ -8,7 +8,12 @@ export type HreflangAlternate = {
   href: URL
 }
 
-const hasFileExtension = (pathname: string) => /\/[^/]+\.[^/]+$/.test(pathname)
+// A dotted slug such as /products/chalk.v2 is still a page.
+const staticFileExtension =
+  /\.(?:css|js|mjs|map|json|xml|txt|ico|png|jpe?g|webp|avif|svg|gif|woff2?|ttf|otf|pdf)$/i
+
+export const isStaticFile = (pathname: string) =>
+  staticFileExtension.test(pathname)
 
 const stripLocalePrefix = (pathname: string): string => {
   const pathSegments = pathname.split('/').filter(Boolean)
@@ -22,11 +27,7 @@ const stripLocalePrefix = (pathname: string): string => {
 }
 
 export const ensureTrailingSlash = (pathname: string): string => {
-  if (
-    pathname === '/' ||
-    pathname.endsWith('/') ||
-    hasFileExtension(pathname)
-  ) {
+  if (pathname === '/' || pathname.endsWith('/') || isStaticFile(pathname)) {
     return pathname
   }
 
@@ -99,4 +100,3 @@ export const getLocalizedAlternates = (
     },
   ]
 }
-
