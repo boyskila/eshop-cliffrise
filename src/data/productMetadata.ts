@@ -27,7 +27,12 @@ const stripeProductMetadataSchema = z.object({
   'main-image': z.string().min(1),
   weight: z.coerce.number().positive(),
   slug: z.string().min(1),
-  'carousel-order': z.string().optional(),
+  'carousel-order': z
+    .string()
+    .trim()
+    .transform((value) => (value ? Number(value) : undefined))
+    .pipe(z.number().optional())
+    .optional(),
   'out-of-stock': z.string().optional(),
   bgn_price: z.coerce.number().positive().optional(),
 })
@@ -98,9 +103,7 @@ export const parseProductCatalogMetadata = (
     mainImage: parsed['main-image'],
     weight: parsed.weight,
     slug: parsed.slug,
-    carouselOrder: parsed['carousel-order']
-      ? Number(parsed['carousel-order'])
-      : undefined,
+    carouselOrder: parsed['carousel-order'],
     outOfStock: parsed['out-of-stock'] === 'true',
     bgnPrice: parsed.bgn_price,
   }
