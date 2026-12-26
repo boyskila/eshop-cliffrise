@@ -3,7 +3,8 @@ import Stripe from 'stripe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { STRIPE_WEBHOOK_SECRET } from 'astro:env/server'
 import { POST } from '../../src/pages/api/webhooks/stripe'
-import { emailService, clearSentEmails, sentEmails } from '@services/email'
+import { emailService } from '@services/email'
+import { deleteInbox, readInbox } from '@services/email/FakeEmailService'
 
 const { retrieve, listLineItems, send, mode } = vi.hoisted(() => ({
   retrieve: vi.fn(),
@@ -89,10 +90,17 @@ const sign = (payload: string, timestamp?: number) =>
     timestamp,
   })
 
-const post = (body = eventBody(), signature: string | null = sign(body)) => {
+const post = (
+  body = eventBody(),
+  signature: string | null = sign(body),
+  inbox?: string,
+) => {
   const request = new Request('https://example.com/api/webhooks/stripe/', {
     method: 'POST',
-    headers: signature ? { 'stripe-signature': signature } : {},
+    headers: {
+      ...(signature && { 'stripe-signature': signature }),
+      ...(inbox && { 'x-test-inbox': inbox }),
+    },
     body,
   })
   return POST({ request } as APIContext)
@@ -102,7 +110,6 @@ beforeEach(() => {
   mode.test = false
   mode.bcc = 'owner@example.com'
   emailService.reset()
-  clearSentEmails()
   retrieve.mockReset().mockResolvedValue(session)
   listLineItems.mockReset().mockResolvedValue({ data: [] })
   send.mockReset().mockResolvedValue({ error: null })
@@ -135,21 +142,36 @@ describe('Stripe webhook verification', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('uses the supplied session and fake inbox in unsigned Playwright mode', async () => {
+  it('uses the supplied session and fake inbox in unsigned Playwright mode', async ({
+    onTestFinished,
+  }) => {
     mode.test = true
+    const inbox = crypto.randomUUID()
+    onTestFinished(() => {
+      deleteInbox(inbox)
+    })
     const body = JSON.stringify({
       type: 'checkout.session.completed',
       data: { object: session },
     })
-    expect((await post(body, null)).status).toBe(200)
+    expect((await post(body, null, inbox)).status).toBe(200)
     expect(retrieve).not.toHaveBeenCalled()
     expect(send).not.toHaveBeenCalled()
-    expect(sentEmails).toHaveLength(1)
-    expect(sentEmails[0].to).toBe(session.customer_details.email)
+    expect(readInbox(inbox)).toMatchObject([
+      { to: session.customer_details.email },
+    ])
   })
 })
 
 describe('Stripe payment events', () => {
+  it('ignores a test inbox header on a signed production request', async () => {
+    const inbox = crypto.randomUUID()
+    const body = eventBody()
+    expect((await post(body, sign(body), inbox)).status).toBe(200)
+    expect(send).toHaveBeenCalledOnce()
+    expect(readInbox(inbox)).toEqual([])
+  })
+
   it.each([
     'payment_intent.payment_failed',
     'checkout.session.expired',

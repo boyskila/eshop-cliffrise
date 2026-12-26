@@ -1,11 +1,17 @@
 import type { APIRoute } from 'astro'
-import { sentEmails } from '../../../services/email/FakeEmailService'
+import { inboxId, readInbox } from '@services/email/FakeEmailService'
+import { isTestMode } from '@utils/func'
 
-export const GET: APIRoute = async () => {
-  const emails = sentEmails.map((mail) => mail)
-  const response = new Response(JSON.stringify({ emails }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
-  })
-  return response
+export const GET: APIRoute = async ({ request }) => {
+  if (!isTestMode) {
+    return new Response(null, { status: 404 })
+  }
+  const id = inboxId(request)
+  if (!id) return new Response(null, { status: 400 })
+  return Response.json(
+    { emails: readInbox(id) },
+    {
+      headers: { 'Cache-Control': 'no-store' },
+    },
+  )
 }
