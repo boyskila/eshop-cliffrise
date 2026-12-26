@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { setGrade } from './climbing-filter'
 
 test('compares sectors and keeps the grade range when opening a sector', async ({

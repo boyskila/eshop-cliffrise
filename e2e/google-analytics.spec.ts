@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 const consentKey = 'cliffrise_cookie_consent'
 const googleAnalyticsUrl = /https:\/\/www\.googletagmanager\.com\/.*/
