@@ -40,3 +40,127 @@ the build output, so the sitemap needs no manual page list.
 
 Checkout, actions, and `/api/` stay on-demand; those depend on the session and
 must not be cached.
+
+## Shipping rates
+
+Configure `STRIPE_SHIPPING_RATE_STANDARD` and `STRIPE_SHIPPING_RATE_FREE` with
+active Stripe rates in EUR. Stripe stores fixed amounts in cents. The free
+rate must be zero. The standard rate requires `shipping_free_threshold` in
+EUR, for example `50.00`. Shipping is free when the cart subtotal in cents
+reaches that threshold, before promotion codes are applied.
+
+Both rates support an optional `bgn_price` in leva. Omit it for EUR-only
+display or set it to `0.00` on a free rate. The shop uses this configured
+price directly. Both metadata fields accept non-negative decimals with a
+period and up to two fractional digits. Invalid values stop checkout and can
+also block product page generation during the build.
+
+## Unit tests and coverage
+
+| Command                      | Purpose                                     |
+| ---------------------------- | ------------------------------------------- |
+| `npm run test:unit`          | Run the Vitest suite once.                  |
+| `npm run test:unit:watch`    | Rerun affected tests when files change.     |
+| `npm run test:unit:coverage` | Run the suite once and collect V8 coverage. |
+
+Place tests under `tests/unit/`. Use `*.test.ts` for utilities, signals and
+business logic in Node. Use `*.test.tsx` for Solid components or
+`*.dom.test.ts` for DOM tests without JSX. Both DOM patterns run in jsdom
+with Solid's browser runtime. Both projects use the aliases in `tsconfig.json`
+and the `astro:actions` mock in `tests/unit/mocks/astroActions.ts`.
+
+The coverage command prints a text report and writes HTML (`index.html`),
+LCOV (`lcov.info`) and JSON (`coverage-summary.json`) under `coverage/unit/`.
+Run the full command without a file filter to measure the unit baseline.
+The CI threshold applies to combined line coverage.
+
+Coverage includes `.ts`, `.tsx`, `.js` and `.jsx` files under `src/`, including
+untested modules. This covers utilities, signals, Solid components, catalog
+logic, actions, services, middleware and TypeScript endpoints.
+
+### Coverage exclusions
+
+- `**/*.d.ts` and `src/types.ts` contain declarations and types.
+- `src/data/mockProducts.ts` provides the test catalog.
+- `src/services/email/FakeEmailService.ts` and `src/pages/api/test/**` provide
+  the in-memory test inbox and its inspection and cleanup endpoints.
+
+This scope leaves out generated build output, static assets and `.astro`
+templates, including their frontmatter and inline scripts. Vitest runs
+without an Astro server. Tests for framework-bound modules may need mocks
+for additional Astro virtual imports.
+
+## Server integration tests
+
+Run `npm run test:integration` for the Node tests in `tests/integration/`.
+Use `npm run test:integration:coverage` to write a separate V8 report to
+`coverage/integration/`. Solid compiles TSX for the server in this project,
+so its standalone line totals can differ from the unit report.
+
+The Stripe webhook tests call the Astro route with signed requests. They
+use Stripe's real signature verifier, a local signing secret and simulated
+Stripe API and Resend responses. No credentials or running server are needed.
+
+Cart and checkout tests use Astro's server action validation, independent
+in-memory sessions and simulated Stripe responses. They cover quantity
+changes, shipping decisions, session creation, resuming payment and the
+confirmation page's session state. To focus on these flows, run
+`npm run test:integration -- shipping cartCheckout`.
+
+The webhook tests document three current risks. A completed session can trigger
+confirmation while payment is pending. Repeated deliveries can send duplicate
+confirmations. Email failures are logged and acknowledged with HTTP 200.
+For reliable delivery, check payment status, handle delayed payment success
+and persist one retryable confirmation job per Checkout Session before
+acknowledging the event.
+
+Run `npm run test:integration -- contactForm` to check form validation,
+HTML escaping, email recipients and delivery failures. These tests pass
+`FormData` through Astro's server action and simulate Resend responses.
+The contact form Playwright tests stub the external Turnstile script and
+use the test inbox to verify that retrying after a failure sends one email.
+
+Run `npm run test:integration -- products seo middleware` for the catalog,
+structured data, robots.txt and locale redirects. These tests use Stripe
+fixtures and Astro's locale URL builder. The routing settings in
+`tests/integration/astroClientConfig.ts` mirror `astro.config.js`.
+Run `npm run test:unit -- siteUrls productImages` for canonical and alternate
+URLs, gallery images and product card ordering.
+
+## Playwright coverage
+
+Run `npm run test:coverage` to execute the Chromium suite with browser-side
+JavaScript and TypeScript instrumentation. The command prints a summary and
+writes HTML and LCOV reports to `coverage/`.
+
+Coverage includes client-side `.js`, `.ts`, and `.tsx` modules. Astro
+`<script>` virtual modules and server-rendered code are not included.
+Coverage runs start a fresh instrumented server. Free port 4321 first.
+
+## Combined coverage and CI
+
+Run `npm run test:coverage:combined` to run unit, integration and browser
+tests and check the combined result. Use the same test credentials,
+Chromium installation and Redis service as for Playwright. To check existing
+reports from the same revision without rerunning tests, use
+`npm run coverage:check`.
+
+| Report      | HTML                              | LCOV                             |
+| ----------- | --------------------------------- | -------------------------------- |
+| Unit        | `coverage/unit/index.html`        | `coverage/unit/lcov.info`        |
+| Integration | `coverage/integration/index.html` | `coverage/integration/lcov.info` |
+| Playwright  | `coverage/index.html`             | `coverage/lcov.info`             |
+| Combined    | `coverage/combined/index.html`    | `coverage/combined/lcov.info`    |
+
+The combined report counts each source path and executable line number once.
+A line is covered if any suite hits it. The merged LCOV retains the highest
+hit count for each line. Untested modules from Vitest remain in the total.
+Branch, function and statement counts stay in the individual reports because
+V8 and Istanbul can assign different locations to them.
+
+GitHub Actions runs the combined command on pushes and pull requests to
+`main`. The job fails if any suite fails, an input is missing, empty or
+invalid, or combined line coverage falls below **85%**. Raise `minimumLines` in
+`scripts/combined-coverage.ts` as coverage improves. The check writes the
+result to the job summary and the workflow uploads the `coverage-reports`
+artifact even when the minimum is missed.
