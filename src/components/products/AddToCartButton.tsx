@@ -43,9 +43,13 @@ export const AddToCartButton = (props: {
       const { cart, addedItem } = data ?? {}
       if (cart) {
         updateCart(cart)
-        addedItem && addCartNotification(addedItem)
+        if (addedItem) {
+          addCartNotification(addedItem)
+        }
         setQuantity(1)
       }
+    } catch (error) {
+      console.error('Unable to add item to cart', error)
     } finally {
       setIsBusy(false)
     }
