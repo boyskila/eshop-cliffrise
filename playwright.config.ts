@@ -20,6 +20,7 @@ export default defineConfig({
     },
   ],
   webServer: {
+    timeout: 180_000,
     env: {
       PLAYWRIGHT_TEST: 'true',
       PUBLIC_GOOGLE_ANALYTICS_ID: 'G-TEST',
@@ -38,7 +39,7 @@ export default defineConfig({
       BCC_EMAIL: 'rise@cliffrise.com',
     },
     command:
-      "node -e \"require('node:fs').rmSync('dist-playwright', { recursive: true, force: true })\" && npx astro build --mode test --force && node --import ./e2e/providers/speedy.ts ./node_modules/astro/bin/astro.mjs preview --mode test --host 127.0.0.1 --port 4321",
+      "node -e \"require('node:fs').rmSync('dist-playwright', { recursive: true, force: true })\" && node ./node_modules/astro/bin/astro.mjs build --mode test --force && node --import ./e2e/providers/speedy.ts ./node_modules/astro/bin/astro.mjs preview --mode test --host 127.0.0.1 --port 4321",
     url: `http://127.0.0.1:4321`,
     reuseExistingServer: false,
   },

@@ -3,60 +3,18 @@ import {
   expect,
   gotoAndWaitForCart,
   waitForActionResponse,
-  waitForHydration,
   type Page,
 } from '../fixtures'
+import {
+  PRODUCT_URL,
+  openCartAndProceedToShipping,
+  continueToPayment,
+  submitShipping,
+  chooseBurgas,
+} from './helpers'
 
 const BOURGAS_OFFICE_ID = 115
 const BOURGAS_OFFICE_NAME = 'БУРГАС - ИВАН БОГОРОВ'
-
-const PRODUCT_URL = '/en/products/1/'
-
-const addProductFromProductPage = async (page: Page) => {
-  await gotoAndWaitForCart(page, PRODUCT_URL)
-  const add = page.getByRole('button', { name: /add chunky chalk.*to cart/i })
-  await waitForHydration(add)
-  await Promise.all([waitForActionResponse(page, 'addToCart'), add.click()])
-
-  return page.getByRole('button', {
-    name: 'Shopping cart with 1 item',
-    exact: true,
-  })
-}
-
-const openCartAndProceedToShipping = async (page: Page) => {
-  const cartButton = await addProductFromProductPage(page)
-  await expect(cartButton).toBeVisible()
-  await cartButton.click()
-
-  const cartDialog = page.getByRole('dialog', { name: /shopping cart/i })
-  await expect(cartDialog).toBeVisible()
-
-  const checkoutButton = cartDialog.getByRole('button', {
-    name: /proceed to checkout/i,
-  })
-  await expect(checkoutButton).toBeVisible()
-  await expect(checkoutButton).toBeEnabled()
-  await checkoutButton.click()
-  await expect(page).toHaveURL('/en/checkout/shipping/')
-}
-
-const continueToPayment = (page: Page) =>
-  page.getByRole('button', { name: /continue to payment/i })
-
-const submitShipping = async (page: Page) => {
-  await Promise.all([
-    waitForActionResponse(page, 'saveShipping'),
-    continueToPayment(page).click(),
-  ])
-  await expect(page).toHaveURL(
-    (url) =>
-      url.pathname === '/en/checkout/' &&
-      /^cs_test_[a-zA-Z0-9]+$/.test(url.searchParams.get('session_id') ?? ''),
-    { timeout: 15000 },
-  )
-  await expect(page.getByText('Shipping:')).toBeVisible()
-}
 
 const selectOffice = (page: Page, officeId: number, officeName: string) =>
   page.evaluate(
@@ -77,7 +35,6 @@ test.describe('Checkout - Shipping', () => {
   }) => {
     await openCartAndProceedToShipping(page)
     const search = page.getByRole('combobox')
-    await expect(page.locator('[data-office-search][data-hydrated="true"]')).toBeVisible()
     await Promise.all([
       waitForActionResponse(page, 'searchOffices'),
       search.fill('Nowhere'),
@@ -94,9 +51,9 @@ test.describe('Checkout - Shipping', () => {
     await expect(page.locator('#speedy-office-name')).toHaveText('Burgas')
     await expect(page.locator('#speedy-fee')).toContainText('€4.50')
     await submitShipping(page)
-    await expect(
-      page.locator('#checkout-shipping-summary'),
-    ).toContainText(/Shipping:\s*€4\.50/)
+    await expect(page.locator('#checkout-shipping-summary')).toContainText(
+      /Shipping:\s*€4\.50/,
+    )
     await page.getByRole('button', { name: 'Pay test order' }).click()
     await expect(page).toHaveURL('/en/checkout/success/')
     const confirmation = page.getByRole('heading', { name: 'Thank You!' })
@@ -114,13 +71,7 @@ test.describe('Checkout - Shipping', () => {
     page,
   }) => {
     await openCartAndProceedToShipping(page)
-    const search = page.getByRole('combobox')
-    await expect(page.locator('[data-office-search][data-hydrated="true"]')).toBeVisible()
-    await Promise.all([
-      waitForActionResponse(page, 'searchOffices'),
-      search.fill('Burgas'),
-    ])
-    await page.getByRole('option', { name: /Burgas/ }).click()
+    await chooseBurgas(page)
     await submitShipping(page)
     const id = new URL(page.url()).searchParams.get('session_id')
     await page.getByRole('button', { name: 'Cancel test payment' }).click()
@@ -265,5 +216,16 @@ test.describe('Checkout - Shipping form', () => {
     await selectOffice(page, BOURGAS_OFFICE_ID, BOURGAS_OFFICE_NAME)
 
     await submitShipping(page)
+  })
+})
+
+test.describe('Checkout - Free shipping threshold', () => {
+  test('shows free shipping when cart subtotal exceeds the threshold', async ({
+    page,
+  }) => {
+    await openCartAndProceedToShipping(page, 2)
+    await chooseBurgas(page)
+    await expect(page.locator('#speedy-fee')).toContainText('€0.00')
+    await submitShipping(page, true)
   })
 })
