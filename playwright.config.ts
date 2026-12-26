@@ -18,6 +18,16 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      name: 'mobile-chromium',
+      grep: /@mobile-smoke/,
+      use: { ...devices['Pixel 7'] },
+    },
+    {
+      name: 'mobile-webkit',
+      grep: /@mobile-smoke/,
+      use: { ...devices['iPhone 14'] },
+    },
   ],
   webServer: {
     timeout: 180_000,

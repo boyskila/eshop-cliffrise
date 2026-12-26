@@ -5,6 +5,7 @@ import { openContactFormModal, submitContactAction } from './helpers'
 test.describe('Contact Form Modal - Email And Sanitization', () => {
   test(
     'send email when form is submitted with valid data',
+    { tag: '@mobile-smoke' },
     async ({ page, request }) => {
       await page.goto('/en/')
       const dialog = await openContactFormModal(page)
