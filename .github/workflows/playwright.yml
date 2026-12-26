@@ -94,7 +94,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Build app
-        run: npm run build
+        run: npm run build -- --mode test
       - name: Install Playwright Chromium and WebKit
         run: npx playwright install --with-deps chromium webkit
       - name: Run Playwright tests with browser coverage
