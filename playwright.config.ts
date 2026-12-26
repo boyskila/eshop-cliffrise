@@ -1,7 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
-  testIgnore: 'e2e/products/product-modal.spec.ts', // Skip modal tests for now due to flakiness
   testDir: './e2e',
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
@@ -21,9 +20,26 @@ export default defineConfig({
     },
   ],
   webServer: {
+    env: {
+      PLAYWRIGHT_TEST: 'true',
+      PUBLIC_GOOGLE_ANALYTICS_ID: 'G-TEST',
+      PUBLIC_TURNSTILE_SITE_KEY: 'playwright',
+      SITE_URL: 'http://127.0.0.1:4321',
+      STRIPE_SECRET_KEY: 'sk_test_local',
+      STRIPE_PUBLIC_KEY: 'pk_test_local',
+      STRIPE_WEBHOOK_SECRET: 'whsec_local',
+      STRIPE_SHIPPING_RATE_STANDARD: 'shr_standard',
+      STRIPE_SHIPPING_RATE_FREE: 'shr_free',
+      SPEEDY_USERNAME: 'playwright',
+      SPEEDY_PASSWORD: 'playwright',
+      RESEND_API_KEY: 're_local',
+      RESEND_TEMPLATE_ID: 'order-confirmation',
+      OWNER_EMAIL: 'CliffRise <hello@cliffrise.com>',
+      BCC_EMAIL: 'rise@cliffrise.com',
+    },
     command:
-      "node -e \"require('node:fs').rmSync('dist-playwright', { recursive: true, force: true })\" && cross-env PLAYWRIGHT_TEST=true PUBLIC_GOOGLE_ANALYTICS_ID=G-TEST npx astro build --mode test --force && cross-env PLAYWRIGHT_TEST=true node --env-file-if-exists=.env --env-file-if-exists=.env.test ./node_modules/astro/bin/astro.mjs preview --mode test --host 127.0.0.1 --port 4321",
+      "node -e \"require('node:fs').rmSync('dist-playwright', { recursive: true, force: true })\" && npx astro build --mode test --force && node --import ./e2e/providers/speedy.ts ./node_modules/astro/bin/astro.mjs preview --mode test --host 127.0.0.1 --port 4321",
     url: `http://127.0.0.1:4321`,
-    reuseExistingServer: process.env.VITE_COVERAGE !== 'true',
+    reuseExistingServer: false,
   },
 })

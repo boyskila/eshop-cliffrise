@@ -55,9 +55,13 @@ export const gotoAndWaitForCart = async (page: Page, url: string) => {
   )
 }
 
-export const test = base.extend<{ coverageCollector: void }>({
-  coverageCollector: [
-    async ({ page }, use, testInfo) => {
+export const test = base.extend({
+  page: async ({ page, baseURL }, use, testInfo) => {
+      // Page-level Turnstile and Analytics stubs take precedence.
+      await page.context().route(
+        (url) => url.origin !== baseURL,
+        (route) => route.abort('blockedbyclient'),
+      )
       if (isCoverageEnabled) {
         await page.addInitScript(() => {
           const storageKey = '__playwright_coverage__'
@@ -82,7 +86,7 @@ export const test = base.extend<{ coverageCollector: void }>({
         })
       }
 
-      await use()
+      await use(page)
 
       if (!isCoverageEnabled) {
         return
@@ -118,6 +122,4 @@ export const test = base.extend<{ coverageCollector: void }>({
         JSON.stringify(reportableCoverage),
       )
     },
-    { auto: true },
-  ],
 })
