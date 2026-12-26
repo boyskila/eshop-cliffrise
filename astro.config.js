@@ -1,4 +1,5 @@
 import { defineConfig, envField, sessionDrivers } from 'astro/config'
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import node from '@astrojs/node'
 import { DEFAULT_LANG, SUPPORTED_LANGS } from './src/constants'
@@ -11,7 +12,7 @@ import { getCanonicalSiteUrl, normalizeSiteUrl } from './src/utils/siteUrls'
 const modeFlagIndex = process.argv.indexOf('--mode')
 const mode =
   modeFlagIndex >= 0 ? process.argv[modeFlagIndex + 1] : process.env.NODE_ENV
-const isPlaywrightTest = process.env.PLAYWRIGHT_TEST === 'true'
+const isPlaywrightTest = mode === 'test' && process.env.PLAYWRIGHT_TEST === 'true'
 const isCoverageBuild = isPlaywrightTest && process.env.VITE_COVERAGE === 'true'
 const resolvedMode = isPlaywrightTest ? 'test' : (mode ?? 'production')
 const isTestMode = resolvedMode === 'test'
@@ -129,6 +130,14 @@ export default defineConfig({
     validateSecrets: true,
   },
   vite: {
+    resolve: isPlaywrightTest
+      ? {
+          alias: {
+            stripe: fileURLToPath(new URL('./e2e/providers/stripe.ts', import.meta.url)),
+            '@stripe/stripe-js': fileURLToPath(new URL('./e2e/providers/embedded.ts', import.meta.url)),
+          },
+        }
+      : {},
     plugins: [
       ...(isCoverageBuild
         ? [
@@ -167,6 +176,17 @@ export default defineConfig({
     ttl: sessionTtlSeconds,
   },
   integrations: [
+    ...(isPlaywrightTest
+      ? [{
+          name: 'playwright-payments',
+          hooks: {
+            'astro:config:setup': ({ injectRoute }) => injectRoute({
+              pattern: '/api/test/payment',
+              entrypoint: './e2e/providers/payment.ts',
+            }),
+          },
+        }]
+      : []),
     solidJs(),
     sitemap({
       filter: shouldIncludeSitemapPage,
