@@ -5,8 +5,7 @@ import ShippingForm from '@components/checkout/ShippingForm.astro'
 import type { CartItem } from '@actions'
 import type { ShippingInfo } from '@types'
 import CheckoutLayout from '@layouts/CheckoutLayout.astro'
-import { getTotalPrice } from '@utils/cart'
-import { getFreeShippingThreshold } from '@utils/shipping'
+import { getShippingEligibility } from '@utils/shipping'
 
 const lang = getLang(Astro.params)
 const translations = getTranslations(Astro.params)
@@ -19,9 +18,7 @@ if (cart.length === 0) {
   return Astro.redirect(getRelativeLocaleUrl(lang))
 }
 
-const cartTotal = getTotalPrice(cart)
-const freeShippingThreshold = await getFreeShippingThreshold()
-const isFreeShipping = cartTotal >= freeShippingThreshold
+const { isFreeShipping } = await getShippingEligibility(cart)
 
 const savedShipping: ShippingInfo | undefined =
   await Astro.session?.get('shipping')
