@@ -147,7 +147,7 @@ URLs, gallery images and product card ordering.
 
 ## Playwright tests
 
-Install Chromium with `npx playwright install chromium`, run a local Redis
+Install the browsers with `npx playwright install chromium webkit`, run a local Redis
 service on port 6379 (or set `REDIS_URL` to an isolated test instance), and
 leave port 4321 free. Run `npm test -- --retries=0` for a fresh test build.
 Playwright supplies dummy credentials and local Stripe, Speedy and email
@@ -156,7 +156,16 @@ The test payment controls simulate payment and cancellation. Signed webhook
 verification runs separately in Vitest. No provider credentials are needed
 for these tests. The production build still requires its usual configuration.
 
-The default run uses two workers across files.
+The default run uses two workers across files. It runs the full desktop
+Chromium suite plus three `@mobile-smoke` journeys on Pixel 7 (Chromium)
+and iPhone 14 (WebKit) emulation. These cover adding a variant, checkout
+through confirmation and cart refresh, and contact form delivery.
+The Playwright build on `http://127.0.0.1:4321` omits the session cookie's
+`Secure` flag so WebKit sends it over local HTTP. Production keeps Astro's
+secure cookie default.
+Use `npm test -- --project=chromium --retries=0` for desktop only or
+`npm test -- --project=mobile-chromium --project=mobile-webkit --retries=0`
+for the six mobile cases.
 
 ### Worker isolation
 
@@ -189,7 +198,7 @@ npm test -- --project=chromium --workers=3 --repeat-each=2 --retries=0
 
 ### Browser coverage
 
-Run `npm run test:coverage` to execute the Chromium suite with browser-side
+Run `npm run test:coverage` to execute the Playwright projects with browser-side
 JavaScript and TypeScript instrumentation. The command prints a summary and
 writes HTML and LCOV reports to `coverage/`.
 
@@ -200,7 +209,7 @@ Coverage runs start a fresh instrumented server. Free port 4321 first.
 ## Combined coverage and CI
 
 Run `npm run test:coverage:combined` to run unit, integration and browser
-tests and check the combined result. Use the same Chromium installation
+tests and check the combined result. Use the same browser installations
 and Redis service as for Playwright. To check existing
 reports from the same revision without rerunning tests, use
 `npm run coverage:check`.
