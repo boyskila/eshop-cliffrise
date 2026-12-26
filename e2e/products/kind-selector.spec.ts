@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, waitForHydration } from '../fixtures'
 
 const TSHIRT_URL = '/en/products/4/'
 const BEANIE_URL = '/en/products/5/'
@@ -11,6 +11,7 @@ test.describe('Kind Selector', () => {
 
   test('no kind option is selected by default', async ({ page }) => {
     const kindOptions = page.locator('[data-kind-option]')
+    await expect(kindOptions).toHaveText(['S', 'M', 'L', 'XL'])
     const count = await kindOptions.count()
 
     for (let i = 0; i < count; i++) {
@@ -44,6 +45,7 @@ test.describe('Kind Selector', () => {
     const kindOptions = page.locator('[data-kind-option]')
     const addToCart = page.locator('[data-add-to-cart-button]')
 
+    await expect(addToCart).toBeDisabled()
     await kindOptions.first().click()
     await expect(addToCart).toBeEnabled()
   })
@@ -56,6 +58,7 @@ test.describe('Kind Selector', () => {
     const kindOptions = page.locator('[data-kind-option]')
     const addToCart = page.locator('[data-add-to-cart-button]')
 
+    await expect(addToCart).toBeDisabled()
     await expect(kindOptions.first()).toBeDisabled()
     await kindOptions.first().click({ force: true })
 
@@ -97,19 +100,20 @@ test.describe('Kind Selector', () => {
   }) => {
     await page.goto(BEANIE_URL)
 
-    const kindOptions = page.locator('[data-kind-option]')
+    const black = page.getByRole('button', { name: /^black$/i })
     const productImage = page.locator('[data-product-image]')
 
-    await kindOptions.first().click()
-
-    const expectedImage = await kindOptions
-      .first()
-      .getAttribute('data-kind-image')
+    const expectedImage = await black.getAttribute('data-kind-image')
+    expect(expectedImage).toMatch(/\S/)
+    await expect(productImage).toHaveAttribute('src', /\S/)
+    expect(await productImage.getAttribute('src')).not.toBe(expectedImage)
+    await black.click()
     await expect(productImage).toHaveAttribute('src', expectedImage!)
   })
 
   test('each kind option can be selected individually', async ({ page }) => {
     const kindOptions = page.locator('[data-kind-option]')
+    await expect(kindOptions).toHaveText(['S', 'M', 'L', 'XL'])
     const count = await kindOptions.count()
 
     for (let i = 0; i < count; i++) {
@@ -138,11 +142,14 @@ test.describe('Kind Selector - Page navigation', () => {
 
     // Navigate away and back
     await page.goto('/bg/')
+    await expect(page).toHaveURL('/bg/')
     await page.goto(TSHIRT_URL)
 
     const kindOptions2 = page.locator('[data-kind-option]')
     const addToCart = page.locator('[data-add-to-cart-button]')
 
+    await waitForHydration(addToCart)
+    await expect(kindOptions2).toHaveText(['S', 'M', 'L', 'XL'])
     const count = await kindOptions2.count()
     for (let i = 0; i < count; i++) {
       await expect(kindOptions2.nth(i)).toHaveAttribute('aria-pressed', 'false')
