@@ -147,6 +147,15 @@ URLs, gallery images and product card ordering.
 
 ## Playwright coverage
 
+Install Chromium with `npx playwright install chromium`, run a local Redis
+service on port 6379 (or set `REDIS_URL` to an isolated test instance), and
+leave port 4321 free. Run `npm test -- --retries=0` for a fresh test build.
+Playwright supplies dummy credentials and local Stripe, Speedy and email
+fixtures. Shipping costs €4.50 below €20 and is free at or above €20.
+The test payment controls simulate payment and cancellation. Signed webhook
+verification runs separately in Vitest. No provider credentials are needed
+for these tests. The production build still requires its usual configuration.
+
 Run `npm run test:coverage` to execute the Chromium suite with browser-side
 JavaScript and TypeScript instrumentation. The command prints a summary and
 writes HTML and LCOV reports to `coverage/`.
@@ -158,8 +167,8 @@ Coverage runs start a fresh instrumented server. Free port 4321 first.
 ## Combined coverage and CI
 
 Run `npm run test:coverage:combined` to run unit, integration and browser
-tests and check the combined result. Use the same test credentials,
-Chromium installation and Redis service as for Playwright. To check existing
+tests and check the combined result. Use the same Chromium installation
+and Redis service as for Playwright. To check existing
 reports from the same revision without rerunning tests, use
 `npm run coverage:check`.
 
