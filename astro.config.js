@@ -133,8 +133,12 @@ export default defineConfig({
     resolve: isPlaywrightTest
       ? {
           alias: {
-            stripe: fileURLToPath(new URL('./e2e/providers/stripe.ts', import.meta.url)),
-            '@stripe/stripe-js': fileURLToPath(new URL('./e2e/providers/embedded.ts', import.meta.url)),
+            stripe: fileURLToPath(
+              new URL('./e2e/providers/stripe.ts', import.meta.url),
+            ),
+            '@stripe/stripe-js': fileURLToPath(
+              new URL('./e2e/providers/embedded.ts', import.meta.url),
+            ),
           },
         }
       : {},
