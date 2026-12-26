@@ -63,9 +63,11 @@ also block product page generation during the build.
 | `npm run test:unit:watch`    | Rerun affected tests when files change.     |
 | `npm run test:unit:coverage` | Run the suite once and collect V8 coverage. |
 
-Place tests under `tests/unit/`. Use `*.test.ts` for utilities, signals and
-business logic in Node. Use `*.test.tsx` for Solid components or
-`*.dom.test.ts` for DOM tests without JSX. Both DOM patterns run in jsdom
+Place tests under `tests/unit/` for deterministic utilities, signals, business
+logic and controlled component edge cases. Put customer-visible behavior under
+`e2e/` and exercise it through Playwright when the storefront provides a real
+browser flow. Use `*.test.ts` for Node tests, `*.test.tsx` for Solid components,
+or `*.dom.test.ts` for DOM tests without JSX. Both DOM patterns run in jsdom
 with Solid's browser runtime. Both projects use the aliases in `tsconfig.json`
 and the `astro:actions` mock in `tests/unit/mocks/astroActions.ts`.
 
@@ -106,6 +108,23 @@ in-memory sessions and simulated Stripe responses. They cover quantity
 changes, shipping decisions, session creation, resuming payment and the
 confirmation page's session state. To focus on these flows, run
 `npm run test:integration -- shipping cartCheckout`.
+
+Run `npm run test:integration -- speedyOffices` to test office search and
+`/api/offices/` with mocked Speedy responses and a controlled clock.
+Search bypasses the map cache and returns no matches on provider failure.
+The map uses a one-hour in-memory cache. The endpoint returns HTTP 200 and
+`Cache-Control: public, max-age=3600` even when serving fallback data.
+
+| Speedy response on a map refresh    | No cached offices | Expired cache    | Next server request |
+| ----------------------------------- | ----------------- | ---------------- | ------------------- |
+| Valid list, including an empty list | New list          | New list         | Reuse for one hour  |
+| Non-OK HTTP status                  | Empty list        | Empty list       | Reuse for one hour  |
+| Invalid JSON or network failure     | Empty list        | Last cached list | Retry immediately   |
+
+These tests record current behavior. The intended fallback for a future
+change is to keep the last successful list on all three failures, return an
+empty list if none exists and retry on the next request. A failed refresh
+should not start a new one-hour cache period on the server or in the browser.
 
 The webhook tests document three current risks. A completed session can trigger
 confirmation while payment is pending. Repeated deliveries can send duplicate
