@@ -6,10 +6,6 @@ test.describe('Contact Form Modal - Basic UI', () => {
     await page.goto('/en/')
   })
 
-  test.afterEach(async ({ request }) => {
-    await request.get('/api/test/delete-emails/')
-  })
-
   test('closing the modal upon close button click', async ({ page }) => {
     const dialog = await openContactFormModal(page)
     const closeButton = dialog.getByRole('button', { name: 'Close modal' })

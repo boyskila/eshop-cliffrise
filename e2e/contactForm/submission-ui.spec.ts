@@ -1,4 +1,10 @@
-import { test, expect, waitForActionResponse, type Page } from '../fixtures'
+import { singleEmail } from '../email-fixtures'
+import {
+  contactTest as test,
+  expect,
+  waitForActionResponse,
+  type Page,
+} from '../fixtures'
 import { openContactFormModal } from './helpers'
 
 // Keep the request pending while checking the transient sending state.
@@ -18,10 +24,6 @@ const holdContactRequest = async (page: Page) => {
 test.describe('Contact Form Modal - Submission UI', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/en/')
-  })
-
-  test.afterEach(async ({ request }) => {
-    await request.get('/api/test/delete-emails/')
   })
 
   for (const failure of ['delivery error', 'network failure']) {
@@ -70,10 +72,10 @@ test.describe('Contact Form Modal - Submission UI', () => {
       ])
       await expect(error).toBeHidden()
       await expect(dialog.locator('[data-form-success-msg]')).toBeVisible()
-      const inbox = await request.get('/api/test/sent-emails/')
-      expect((await inbox.json()).emails).toMatchObject([
-        { replyTo: 'alex@example.com', html: expect.stringContaining(message) },
-      ])
+      expect(await singleEmail(request)).toMatchObject({
+        replyTo: 'alex@example.com',
+        html: expect.stringContaining(message),
+      })
     })
   }
 

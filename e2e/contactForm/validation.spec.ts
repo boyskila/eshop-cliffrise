@@ -1,11 +1,7 @@
-import { test, expect } from '../fixtures'
+import { test, expect, readInbox, singleEmail } from '../email-fixtures'
 import { submitContactAction } from './helpers'
 
 test.describe('Contact Form Modal - Validation', () => {
-  test.afterEach(async ({ request }) => {
-    await request.get('/api/test/delete-emails/')
-  })
-
   test('rejects invalid payload via zod validation and does not send email', async ({
     request,
   }) => {
@@ -27,9 +23,7 @@ test.describe('Contact Form Modal - Validation', () => {
       },
     })
 
-    const inboxResponse = await request.get('/api/test/sent-emails/')
-    const inbox = await inboxResponse.json()
-    expect(inbox.emails).toHaveLength(0)
+    expect(await readInbox(request)).toHaveLength(0)
   })
 
   test('accepts zod upper boundary values', async ({ request }) => {
@@ -47,16 +41,7 @@ test.describe('Contact Form Modal - Validation', () => {
 
     expect(actionResponse.ok()).toBeTruthy()
 
-    await expect
-      .poll(
-        async () => {
-          const response = await request.get('/api/test/sent-emails/')
-          const data = await response.json()
-          return data.emails
-        },
-        { timeout: 5000 },
-      )
-      .toHaveLength(1)
+    await singleEmail(request)
   })
 
   test('rejects zod values outside boundaries', async ({ request }) => {
@@ -80,9 +65,7 @@ test.describe('Contact Form Modal - Validation', () => {
       },
     })
 
-    const inboxResponse = await request.get('/api/test/sent-emails/')
-    const inbox = await inboxResponse.json()
-    expect(inbox.emails).toHaveLength(0)
+    expect(await readInbox(request)).toHaveLength(0)
   })
 
   test('rejects email above zod upper boundary', async ({ request }) => {
@@ -104,8 +87,6 @@ test.describe('Contact Form Modal - Validation', () => {
       },
     })
 
-    const inboxResponse = await request.get('/api/test/sent-emails/')
-    const inbox = await inboxResponse.json()
-    expect(inbox.emails).toHaveLength(0)
+    expect(await readInbox(request)).toHaveLength(0)
   })
 })
