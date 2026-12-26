@@ -18,31 +18,51 @@ export const StripeCheckout = (props: Props) => {
   const [loading, setLoading] = createSignal(true)
   let checkoutContainer: HTMLDivElement | undefined
 
-  onMount(async () => {
-    try {
-      const stripe = await loadStripe(props.stripePublicKey)
-      if (!stripe) {
-        setError(props.text.error)
-        setLoading(false)
-        return
+  onMount(() => {
+    let isMounted = true
+    let destroyCheckout: (() => void) | undefined
+
+    onCleanup(() => {
+      isMounted = false
+      destroyCheckout?.()
+    })
+
+    const initializeCheckout = async () => {
+      try {
+        const stripe = await loadStripe(props.stripePublicKey)
+        if (!isMounted) {
+          return
+        }
+
+        if (!stripe) {
+          setError(props.text.error)
+          setLoading(false)
+          return
+        }
+
+        const checkout = await stripe.createEmbeddedCheckoutPage({
+          clientSecret: props.clientSecret,
+        })
+
+        if (!isMounted) {
+          checkout.destroy()
+          return
+        }
+
+        destroyCheckout = () => checkout.destroy()
+        if (checkoutContainer) {
+          checkout.mount(checkoutContainer)
+          setLoading(false)
+        }
+      } catch {
+        if (isMounted) {
+          setError(props.text.error)
+          setLoading(false)
+        }
       }
-
-      const checkout = await stripe.createEmbeddedCheckoutPage({
-        clientSecret: props.clientSecret,
-      })
-
-      if (checkoutContainer) {
-        checkout.mount(checkoutContainer)
-        setLoading(false)
-      }
-
-      onCleanup(() => {
-        checkout.destroy()
-      })
-    } catch {
-      setError(props.text.error)
-      setLoading(false)
     }
+
+    void initializeCheckout()
   })
 
   return (
