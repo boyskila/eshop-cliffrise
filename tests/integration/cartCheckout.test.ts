@@ -1,7 +1,7 @@
 import type { APIContext } from 'astro'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cart } from '../../src/actions/cart'
-import { checkout } from '../../src/actions/checkout'
+import { server as checkout } from '@actions'
 import { getProducts } from '@data/products'
 import { getCheckoutSuccess, prepareCheckout } from '@services/checkout'
 import { createCartItem } from '../unit/cartHelpers'
