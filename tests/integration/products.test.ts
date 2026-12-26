@@ -36,7 +36,6 @@ const metadata = {
   bg: JSON.stringify({ name: 'Магнезий', description: null }),
   slug: 'chalk',
   weight: '0.25',
-  bgn_price: '25.40',
   'image-folder': 'dry-chalk/',
   'main-image': 'irl1',
   images: JSON.stringify(['irl1.webp', 'irl2']),
@@ -82,7 +81,6 @@ describe('Stripe product mapping', () => {
       productPageTitle: 'Climbing chalk | CliffRise',
       kindTitle: 'Size',
       price: 12.99,
-      priceBgn: 25.4,
       weight: 0.25,
       carouselOrder: 2,
       outOfStock: true,
@@ -176,7 +174,6 @@ describe('catalog metadata validation', () => {
     { weight: 'heavy' },
     { slug: '' },
     { 'main-image': '' },
-    { bgn_price: '-5' },
     { 'carousel-order': 'first' },
   ])('rejects invalid catalog values %j', (fields) => {
     expect(() =>
@@ -194,7 +191,7 @@ describe('catalog metadata validation', () => {
     )
   })
 
-  it('defaults optional stock, order and BGN fields for a minimal catalog record', () => {
+  it('defaults optional stock and order fields for a minimal catalog record', () => {
     expect(
       parseProductCatalogMetadata({
         slug: 'tape',
@@ -206,7 +203,6 @@ describe('catalog metadata validation', () => {
     ).toMatchObject({
       images: [],
       outOfStock: false,
-      bgnPrice: undefined,
       carouselOrder: undefined,
     })
   })

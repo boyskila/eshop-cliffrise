@@ -49,11 +49,9 @@ rate must be zero. The standard rate requires `shipping_free_threshold` in
 EUR, for example `50.00`. Shipping is free when the cart subtotal in cents
 reaches that threshold, before promotion codes are applied.
 
-Both rates support an optional `bgn_price` in leva. Omit it for EUR-only
-display or set it to `0.00` on a free rate. The shop uses this configured
-price directly. Both metadata fields accept non-negative decimals with a
-period and up to two fractional digits. Invalid values stop checkout and can
-also block product page generation during the build.
+The `shipping_free_threshold` metadata field accepts a non-negative decimal
+with a period and up to two fractional digits. Invalid values stop checkout
+and can also block product page generation during the build.
 
 ## Unit tests and coverage
 
