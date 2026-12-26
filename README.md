@@ -137,8 +137,9 @@ HTML escaping, email recipients and delivery failures. These tests pass
 The contact form Playwright tests stub the external Turnstile script and
 use the test inbox to verify that retrying after a failure sends one email.
 
-Run `npm run test:integration -- products seo middleware` for the catalog,
-structured data, robots.txt and locale redirects. These tests use Stripe
+Run `npm run test:integration -- products seo` for the catalog,
+structured data and robots.txt. Run `npm test -- middleware` for HTTP locale
+redirects. The integration tests use Stripe
 fixtures and Astro's locale URL builder. The routing settings in
 `tests/integration/astroClientConfig.ts` mirror `astro.config.js`.
 Run `npm run test:unit -- siteUrls productImages` for canonical and alternate

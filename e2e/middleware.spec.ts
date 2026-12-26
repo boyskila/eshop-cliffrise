@@ -21,6 +21,30 @@ const getRedirectUrl = async (
 }
 
 test.describe('Locale redirect', () => {
+  test('HEAD normalizes the country and keeps repeated, encoded query parameters', async ({
+    request,
+  }) => {
+    const response = await request.head('/products/1/?ref=a%20b&ref=c', {
+      headers: { 'cf-ipcountry': 'bg' },
+      maxRedirects: 0,
+    })
+    expect(response.status()).toBe(307)
+    expect(response.headers()['cache-control']).toBe('no-store')
+    expect(response.headers().vary).toContain('CF-IPCountry')
+    const location = new URL(response.headers().location)
+    expect(location.pathname).toBe('/bg/products/1/')
+    expect(location.search).toBe('?ref=a%20b&ref=c')
+  })
+
+  test('only exempts complete locale and API path segments', async ({
+    request,
+  }) => {
+    for (const path of ['/english/', '/apiary/']) {
+      const location = await getRedirectUrl(request, path, 'BG')
+      expect(location.pathname).toBe('/bg' + path)
+    }
+  })
+
   test('redirects root to English when Cloudflare country is missing', async ({
     request,
   }) => {
