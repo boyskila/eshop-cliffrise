@@ -1,9 +1,7 @@
 import { defineMiddleware } from 'astro:middleware'
 import { SUPPORTED_LANGS } from '@constants'
 import { getLocaleRedirectUrl, setLocaleRedirectHeaders } from '@utils/i18'
-
-const staticFileExtension =
-  /\.(?:css|js|mjs|map|json|xml|txt|ico|png|jpe?g|webp|avif|svg|gif|woff2?|ttf|otf|pdf)$/i
+import { isStaticFile } from '@utils/siteUrls'
 
 const hasLocalePrefix = (pathname: string) => {
   return SUPPORTED_LANGS.some(
@@ -18,7 +16,7 @@ const shouldSkipLocaleRedirect = (pathname: string) => {
     pathname === '/api' ||
     pathname.startsWith('/api/') ||
     pathname.startsWith('/_') ||
-    staticFileExtension.test(pathname)
+    isStaticFile(pathname)
   )
 }
 
