@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from '../fixtures'
 import { openContactFormModal } from './helpers'
 
 test.describe('Contact Form Modal - Basic UI', () => {

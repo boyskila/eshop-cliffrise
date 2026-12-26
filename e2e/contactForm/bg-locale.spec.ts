@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from '../fixtures'
 import { openContactFormModal } from './helpers'
 
 test.describe('Contact Form Modal - BG Locale', () => {
@@ -23,6 +23,24 @@ test.describe('Contact Form Modal - BG Locale', () => {
     await submitButton.click()
     const successMessage = dialog.locator('[data-form-success-msg]')
     await expect(successMessage).toBeVisible()
+  })
+
+  test('shows the Bulgarian retry message when the connection drops', async ({
+    page,
+  }) => {
+    await page.route(
+      '**/_actions/contact/**',
+      (route) => route.abort('failed'),
+      { times: 1 },
+    )
+    const dialog = await openContactFormModal(page)
+    await dialog.getByPlaceholder('Име', { exact: true }).fill('Мая')
+    await dialog.getByPlaceholder('Имейл').fill('maya@example.com')
+    await dialog.getByPlaceholder('Съобщение').fill('Здравейте, имам въпрос.')
+    await dialog.getByRole('button', { name: 'Изпрати', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText(
+      'Нещо се обърка. Моля, опитай отново.',
+    )
   })
 
   test('submit button text has both states', async ({ page }) => {

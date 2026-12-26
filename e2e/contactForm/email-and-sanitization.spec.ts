@@ -1,11 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, waitForActionResponse } from '../fixtures'
 import { openContactFormModal, submitContactAction } from './helpers'
 
 test.describe('Contact Form Modal - Email And Sanitization', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/en/')
-  })
-
   test.afterEach(async ({ request }) => {
     await request.get('/api/test/delete-emails/')
   })
@@ -14,6 +10,7 @@ test.describe('Contact Form Modal - Email And Sanitization', () => {
     page,
     request,
   }) => {
+    await page.goto('/en/')
     const dialog = await openContactFormModal(page)
 
     await dialog.getByPlaceholder('Name').fill('Test User')
@@ -23,12 +20,10 @@ test.describe('Contact Form Modal - Email And Sanitization', () => {
       .fill('This is a test message for email verification')
 
     const submitButton = dialog.getByRole('button', { name: 'Send' })
-    const responsePromise = page.waitForResponse((response) =>
-      response.url().includes('_actions/contact'),
-    )
-
-    await submitButton.click()
-    await responsePromise
+    await Promise.all([
+      waitForActionResponse(page, 'contact'),
+      submitButton.click(),
+    ])
 
     await expect
       .poll(
