@@ -3,6 +3,7 @@ import {
   expect,
   gotoAndWaitForCart,
   waitForActionResponse,
+  waitForHydration,
   type Page,
 } from '../fixtures'
 
