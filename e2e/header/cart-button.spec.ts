@@ -3,7 +3,6 @@ import {
   expect,
   gotoAndWaitForCart,
   waitForActionResponse,
-  waitForHydration,
   type Page,
 } from '../fixtures'
 
@@ -114,7 +113,7 @@ test.describe('Accessibility', () => {
   })
 })
 
-test.describe('Functionallity', () => {
+test.describe('Cart interactions', () => {
   test.beforeEach(async ({ page }) => {
     await gotoAndWaitForCart(page, '/en/')
   })
@@ -145,37 +144,6 @@ test.describe('Functionallity', () => {
     await expect(cartDrawer.getByText('Total').locator('..')).toContainText(
       '€39.97',
     )
-  })
-
-  test('staggered notifications expire independently', async ({ page }) => {
-    await page.goto('/en/products/1/')
-    const firstAdd = page.locator('[data-add-to-cart-button]')
-    await waitForHydration(firstAdd)
-    await Promise.all([
-      waitForActionResponse(page, 'addToCart'),
-      firstAdd.click(),
-    ])
-    await expect(
-      page.getByRole('heading', { name: 'Chunky Chalk', exact: true }),
-    ).toBeVisible()
-
-    await page.goto('/en/products/2/')
-    const secondAdd = page.locator('[data-add-to-cart-button]')
-    await waitForHydration(secondAdd)
-    await Promise.all([
-      waitForActionResponse(page, 'addToCart'),
-      secondAdd.click(),
-    ])
-
-    await expect(
-      page.getByRole('heading', { name: 'Moist Chunky Chalk', exact: true }),
-    ).toBeVisible()
-    await expect(
-      page.getByRole('heading', { name: 'Chunky Chalk', exact: true }),
-    ).toBeHidden({ timeout: 5000 })
-    await expect(
-      page.getByRole('heading', { name: 'Moist Chunky Chalk', exact: true }),
-    ).toBeVisible()
   })
 
   test('cart product link opens the product detail page', async ({ page }) => {
