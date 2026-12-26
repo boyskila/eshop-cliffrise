@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, waitForHydration } from '../fixtures'
 
 // Chunky Chalk (id=1) - no kind options
 const PRODUCT_URL = '/en/products/1/'
@@ -42,6 +42,7 @@ test.describe('Product Info', () => {
     page,
   }) => {
     const addToCart = page.locator('[data-add-to-cart-button]')
+    await waitForHydration(addToCart)
     await expect(addToCart).toBeVisible()
     await expect(addToCart).toBeEnabled()
   })
@@ -59,6 +60,7 @@ test.describe('Product Info', () => {
   test('coming soon banner is hidden for in-stock product image', async ({
     page,
   }) => {
+    await expect(page.locator('#product-main-image')).toBeVisible()
     await expect(page.locator('[data-product-stock-banner]')).toHaveCount(0)
   })
 })
