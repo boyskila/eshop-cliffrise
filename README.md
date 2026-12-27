@@ -131,6 +131,12 @@ While payment is pending, the return page keeps the session ID for refresh.
 After settlement, the shopper's return removes the quantities captured for
 that checkout once, preserving later additions.
 
+Confirmation emails use the checkout language stored in `metadata.lang` for
+both the subject and the template. If that value is missing or unsupported,
+the webhook uses the Stripe session locale when it is `en` or `bg`, then
+falls back to Bulgarian. Run `npm run test:integration -- stripeWebhook` to
+check current and legacy sessions with signed requests.
+
 Repeated webhook deliveries can still send duplicate confirmations. Email
 failures are logged and acknowledged with HTTP 200. Reliable delivery requires
 one retryable confirmation job per Checkout Session before acknowledgment.
