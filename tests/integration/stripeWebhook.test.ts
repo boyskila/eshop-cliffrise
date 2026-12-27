@@ -3,17 +3,24 @@ import Stripe from 'stripe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { STRIPE_WEBHOOK_SECRET } from 'astro:env/server'
 import { POST } from '../../src/pages/api/webhooks/stripe'
+import { prepareCheckout } from '@services/checkout'
 import { emailService } from '@services/email'
 import { deleteInbox, readInbox } from '@services/email/FakeEmailService'
+import { createCartItem } from '../unit/cartHelpers'
+import { shopper } from './shopper'
 
-const { retrieve, listLineItems, send, mode } = vi.hoisted(() => ({
-  retrieve: vi.fn(),
-  listLineItems: vi.fn(),
-  send: vi.fn(),
-  mode: { test: false, bcc: 'owner@example.com' },
-}))
+const { createSession, retrieve, listLineItems, send, mode } = vi.hoisted(
+  () => ({
+    createSession: vi.fn(),
+    retrieve: vi.fn(),
+    listLineItems: vi.fn(),
+    send: vi.fn(),
+    mode: { test: false, bcc: 'owner@example.com' },
+  }),
+)
 
 vi.mock('astro:env/server', () => ({
+  SITE_URL: 'https://shop.example.com/',
   STRIPE_WEBHOOK_SECRET: 'whsec_local_fixture',
   RESEND_API_KEY: 're_local_fixture',
   OWNER_EMAIL: 'orders@example.com',
@@ -36,7 +43,14 @@ vi.mock('@utils/func', async (importOriginal) => ({
 vi.mock('@services/stripe', () => ({
   getStripe: () => ({
     webhooks: Stripe.webhooks,
-    checkout: { sessions: { retrieve, listLineItems } },
+    checkout: { sessions: { create: createSession, retrieve, listLineItems } },
+    shippingRates: {
+      retrieve: async (id: string) => ({
+        id,
+        fixed_amount: { amount: 500, currency: 'eur' },
+        metadata: { shipping_free_threshold: '50' },
+      }),
+    },
   }),
 }))
 vi.mock('resend', () => ({
@@ -71,15 +85,17 @@ const session = {
   },
 }
 
-// Deliberately omit customer and order details from the signed event. The
-// production handler must fetch them from the corresponding Checkout Session.
-const eventBody = (type = 'checkout.session.completed') =>
+// By default only the ID is signed, forcing the handler to retrieve the order.
+const eventBody = (
+  type = 'checkout.session.completed',
+  object: { id: string } = { id: session.id },
+) =>
   JSON.stringify(
     {
       id: 'evt_local',
       object: 'event',
       type,
-      data: { object: { id: session.id } },
+      data: { object },
     },
     null,
     2,
@@ -112,6 +128,7 @@ beforeEach(() => {
   mode.test = false
   mode.bcc = 'owner@example.com'
   emailService.reset()
+  createSession.mockReset().mockResolvedValue({ id: session.id })
   retrieve.mockReset().mockResolvedValue(session)
   listLineItems.mockReset().mockResolvedValue({ data: [] })
   send.mockReset().mockResolvedValue({ error: null })
@@ -163,6 +180,107 @@ describe('Stripe webhook verification', () => {
       { to: session.customer_details.email },
     ])
   })
+})
+
+describe('Confirmation language', () => {
+  const expected = {
+    en: {
+      subject: 'Order Confirmed - CliffRise',
+      heading: 'Order Confirmed!',
+      shippingFee: '€5.00',
+      discountLine: 'Discount: -€2.00',
+      products: 'Chalk &lt;XL&gt; x 1 - €24.99',
+    },
+    bg: {
+      subject: 'Поръчката е потвърдена – CliffRise',
+      heading: 'Поръчката е потвърдена!',
+      shippingFee: '5,00\u00a0€',
+      discountLine: 'Отстъпка: -2,00\u00a0€',
+      products: 'Chalk &lt;XL&gt; x 1 - 24,99\u00a0€',
+    },
+  }
+
+  it.each([
+    ['en', 'current'],
+    ['bg', 'current'],
+    ['en', 'legacy'],
+  ] as const)(
+    'preserves %s through a signed webhook for a %s checkout',
+    async (lang, version) => {
+      const { session: store } = shopper()
+      store.set('cart', [createCartItem({ name: 'Chalk <XL>', price: 24.99 })])
+      store.set('shipping', { office: 'A & B', officeId: 115 })
+      await prepareCheckout(store, lang, null)
+      expect(createSession).toHaveBeenCalledOnce()
+      const [payload] = createSession.mock.calls[0]
+      expect(payload).toMatchObject({
+        locale: lang,
+        metadata: { lang, shipping_fee: '5.00', shipping_office: 'A & B' },
+        return_url: `https://shop.example.com/${lang}/checkout/success/?session_id={CHECKOUT_SESSION_ID}`,
+      })
+
+      const metadata = { ...payload.metadata }
+      if (version === 'legacy') delete metadata.lang
+      const checkout = { id: session.id, locale: payload.locale, metadata }
+      retrieve.mockResolvedValue({
+        ...session,
+        ...checkout,
+        line_items: { data: [{ ...session.line_items.data[0], quantity: 1 }] },
+      })
+      const body = eventBody('checkout.session.completed', checkout)
+      expect((await post(body)).status).toBe(200)
+      expect(retrieve).toHaveBeenCalledExactlyOnceWith(checkout.id, {
+        expand: ['line_items'],
+      })
+      const email = expected[lang]
+      expect(send).toHaveBeenCalledOnce()
+      expect(send.mock.calls[0][0]).toMatchObject({
+        subject: email.subject,
+        template: {
+          variables: {
+            orderConfirmedHeading: email.heading,
+            shippingOffice: 'A &amp; B',
+            shippingFee: email.shippingFee,
+            discountLine: email.discountLine,
+            products: email.products,
+            productsAmount: '24.99',
+            amount: '27.99',
+            currency: 'EUR',
+          },
+        },
+      })
+    },
+  )
+
+  it.each([
+    ['en', 'bg', 'en'],
+    ['bg', 'en', 'bg'],
+    ['fr', 'en', 'en'],
+    [undefined, 'bg', 'bg'],
+    ['fr', 'auto', 'bg'],
+    [undefined, null, 'bg'],
+  ] as const)(
+    'resolves metadata %s and session locale %s to %s for both subject and template',
+    async (lang, locale, resolved) => {
+      retrieve.mockResolvedValue({
+        ...session,
+        locale,
+        metadata: { lang, shipping_fee: '5.00' },
+      })
+      expect((await post()).status).toBe(200)
+      const email = expected[resolved]
+      expect(send.mock.calls[0][0]).toMatchObject({
+        subject: email.subject,
+        template: {
+          variables: {
+            orderConfirmedHeading: email.heading,
+            shippingFee: email.shippingFee,
+            discountLine: email.discountLine,
+          },
+        },
+      })
+    },
+  )
 })
 
 describe('Stripe payment events', () => {
@@ -239,50 +357,6 @@ describe('Stripe payment events', () => {
       },
     })
     expect(listLineItems).not.toHaveBeenCalled()
-  })
-
-  it('defaults to Bulgarian when metadata.lang is missing', async () => {
-    retrieve.mockResolvedValue({
-      ...session,
-      metadata: { shipping_fee: '5.00', shipping_office: 'A & B' },
-    })
-    expect((await post()).status).toBe(200)
-    expect(send.mock.calls[0][0]).toMatchObject({
-      subject: 'Поръчката е потвърдена – CliffRise',
-    })
-  })
-
-  it('defaults to Bulgarian when metadata.lang is unsupported', async () => {
-    retrieve.mockResolvedValue({
-      ...session,
-      metadata: { ...session.metadata, lang: 'fr' },
-    })
-    expect((await post()).status).toBe(200)
-    expect(send.mock.calls[0][0]).toMatchObject({
-      subject: 'Поръчката е потвърдена – CliffRise',
-    })
-  })
-
-  it('uses English when metadata.lang is English', async () => {
-    retrieve.mockResolvedValue({
-      ...session,
-      metadata: { ...session.metadata, lang: 'en' },
-    })
-    expect((await post()).status).toBe(200)
-    expect(send.mock.calls[0][0]).toMatchObject({
-      subject: 'Order Confirmed - CliffRise',
-    })
-  })
-
-  it('uses Bulgarian when metadata.lang is Bulgarian', async () => {
-    retrieve.mockResolvedValue({
-      ...session,
-      metadata: { ...session.metadata, lang: 'bg' },
-    })
-    expect((await post()).status).toBe(200)
-    expect(send.mock.calls[0][0]).toMatchObject({
-      subject: 'Поръчката е потвърдена – CliffRise',
-    })
   })
 
   it('supports legacy product metadata and infers the pre-discount subtotal', async () => {
@@ -415,23 +489,28 @@ describe('Stripe payment events', () => {
   })
 
   it('handles delayed success: unpaid completed then async_payment_succeeded sends confirmation once', async () => {
+    const legacy = { ...session, metadata: null, locale: 'en' }
     // First webhook: checkout.session.completed with unpaid payment — no confirmation
-    retrieve.mockResolvedValue({ ...session, payment_status: 'unpaid' })
+    retrieve.mockResolvedValue({ ...legacy, payment_status: 'unpaid' })
     expect((await post()).status).toBe(200)
     expect(send).not.toHaveBeenCalled()
 
     // Second webhook: checkout.session.async_payment_succeeded with paid payment — confirmation sent
-    retrieve.mockResolvedValue({ ...session, payment_status: 'paid' })
+    retrieve.mockResolvedValue({ ...legacy, payment_status: 'paid' })
     const asyncSucceededBody = eventBody(
       'checkout.session.async_payment_succeeded',
     )
     const asyncSignature = sign(asyncSucceededBody)
-    expect(
-      (await post(asyncSucceededBody, asyncSignature)).status,
-    ).toBe(200)
+    expect((await post(asyncSucceededBody, asyncSignature)).status).toBe(200)
     expect(send).toHaveBeenCalledOnce()
     expect(send.mock.calls[0][0]).toMatchObject({
       subject: 'Order Confirmed - CliffRise',
+      template: {
+        variables: {
+          orderConfirmedHeading: 'Order Confirmed!',
+          products: 'Chalk &lt;XL&gt; x 2 - €22.99',
+        },
+      },
     })
   })
 

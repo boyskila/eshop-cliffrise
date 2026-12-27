@@ -13,9 +13,13 @@ export const getTranslations = (params: { lang?: Locale }): Translations => {
   return lang === 'en' ? en : bg
 }
 
-export const getLang = ({ lang }: { lang?: string }): Locale =>
-  SUPPORTED_LANGS.find((supportedLang) => supportedLang === lang) ??
-  DEFAULT_LANG
+const supportedLang = (value?: string | null) =>
+  SUPPORTED_LANGS.find((lang) => lang === value)
+
+export const getLang = (
+  { lang }: { lang?: string },
+  fallbackLang?: string | null,
+): Locale => supportedLang(lang) ?? supportedLang(fallbackLang) ?? DEFAULT_LANG
 
 export const getLocaleAnchorUrl = (lang: Locale, elementId: string) =>
   `${getRelativeLocaleUrl(lang)}#${elementId}`

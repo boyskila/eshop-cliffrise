@@ -1,10 +1,10 @@
-import type { APIContext } from 'astro'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cart } from '../../src/actions/cart'
 import { server as checkout } from '@actions'
 import { getProducts } from '@data/products'
 import { getCheckoutSuccess, prepareCheckout } from '@services/checkout'
 import { createCartItem } from '../unit/cartHelpers'
+import { shopper } from './shopper'
 
 const { createSession, retrieveSession, retrieveRate } = vi.hoisted(() => ({
   createSession: vi.fn(),
@@ -32,20 +32,6 @@ const chalk = { productId: '1', lang: 'en' } as const
 const shirt = { productId: '2', lang: 'en' } as const
 const office = { office: 'Sofia', officeId: 115 }
 const sessionId = 'cs_test_checkout'
-
-// Each shopper gets an independent store. Copy values across the session
-// boundary so a mutation without a corresponding set() cannot persist.
-function shopper() {
-  const data = new Map<string, unknown>()
-  const session = {
-    get: async (key: string) => structuredClone(data.get(key)),
-    delete: (key: string) => data.delete(key),
-    set: vi.fn((key: string, value: unknown) => {
-      data.set(key, structuredClone(value))
-    }),
-  }
-  return { session: session as unknown as NonNullable<APIContext['session']> }
-}
 
 beforeEach(() => {
   createSession.mockReset().mockResolvedValue({ id: sessionId })
