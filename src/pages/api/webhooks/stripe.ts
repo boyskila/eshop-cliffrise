@@ -89,12 +89,9 @@ const getProductsText = async (
   }
 }
 
-const buildEmailVariables = async (
-  session: Stripe.Checkout.Session,
-): Promise<Record<string, string>> => {
-  const lang = getLang({ lang: session.metadata?.lang })
-  const translations = getTranslations({ lang })
-  const t = translations.email
+const buildConfirmationEmail = async (session: Stripe.Checkout.Session) => {
+  const lang = getLang({ lang: session.metadata?.lang }, session.locale)
+  const t = getTranslations({ lang }).email
   const name = escapeHtml(session.customer_details?.name ?? 'Customer')
   const amount = ((session.amount_total ?? 0) / 100).toFixed(2)
   const currency = (session.currency ?? 'EUR').toUpperCase()
@@ -118,7 +115,7 @@ const buildEmailVariables = async (
       ? (session.amount_subtotal ?? 0) / 100
       : (session.amount_total ?? 0) / 100 - shippingFeeRaw + discountRaw
   ).toFixed(2)
-  return {
+  const variables = {
     storeName: 'CLIFFRISE',
     orderConfirmedHeading: t.orderConfirmedHeading,
     greeting: `${t.greeting} ${name} 👋`,
@@ -145,6 +142,10 @@ const buildEmailVariables = async (
     shippingFee: shippingFeeDisplay,
     supportMessage: t.supportMessage,
     copyright: `© ${new Date().getFullYear()} CliffRise. ${t.allRightsReserved}`,
+  }
+  return {
+    subject: t.orderConfirmedSubject,
+    template: { id: RESEND_TEMPLATE_ID, variables },
   }
 }
 
@@ -191,19 +192,13 @@ export const POST: APIRoute = async ({ request }) => {
       })
     }
     const customerEmail = session.customer_details?.email
-    const lang = getLang({ lang: session.metadata?.lang })
-    const t = getTranslations({ lang }).email
-
     if (customerEmail && isCheckoutSettled(session)) {
+      const confirmation = await buildConfirmationEmail(session)
       const result = await emailService.get(request).send({
         from: OWNER_EMAIL,
         to: customerEmail,
         ...(BCC_EMAIL ? { bcc: [BCC_EMAIL] } : {}),
-        subject: t.orderConfirmedSubject,
-        template: {
-          id: RESEND_TEMPLATE_ID,
-          variables: await buildEmailVariables(session),
-        },
+        ...confirmation,
       })
 
       if (!result.success) {
