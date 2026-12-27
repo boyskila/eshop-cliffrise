@@ -13,9 +13,9 @@ env:
   PUBLIC_GOOGLE_ANALYTICS_ID: 'G-TEST'
   PUBLIC_TURNSTILE_SITE_KEY: 'playwright'
   SITE_URL: 'http://127.0.0.1:4321'
-  STRIPE_SECRET_KEY: 'sk_test_local'
-  STRIPE_PUBLIC_KEY: 'pk_test_local'
-  STRIPE_WEBHOOK_SECRET: 'whsec_local'
+  STRIPE_SECRET_KEY: 'sk_test_510000000000000000000000000000'
+  STRIPE_PUBLIC_KEY: 'pk_test_510000000000000000000000000000'
+  STRIPE_WEBHOOK_SECRET: 'whsec_510000000000000000000000000000'
   STRIPE_SHIPPING_RATE_STANDARD: 'shr_standard'
   STRIPE_SHIPPING_RATE_FREE: 'shr_free'
   SPEEDY_USERNAME: 'playwright'
@@ -94,7 +94,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Build app
-        run: npm run build
+        run: npm run build -- --mode test
       - name: Install Playwright Chromium and WebKit
         run: npx playwright install --with-deps chromium webkit
       - name: Run Playwright tests with browser coverage
