@@ -17,6 +17,8 @@ vi.mock('astro:env/server', () => ({
   STRIPE_WEBHOOK_SECRET: 'whsec_local_fixture',
   RESEND_API_KEY: 're_local_fixture',
   OWNER_EMAIL: 'orders@example.com',
+  STRIPE_SHIPPING_RATE_STANDARD: 'shr_standard',
+  STRIPE_SHIPPING_RATE_FREE: 'shr_free',
   get BCC_EMAIL() {
     return mode.bcc
   },
@@ -370,10 +372,67 @@ describe('Stripe payment events', () => {
     })
   })
 
-  it('currently confirms a completed checkout even if payment is still pending', async () => {
+  it('does not send confirmation when payment is unpaid', async () => {
     retrieve.mockResolvedValue({ ...session, payment_status: 'unpaid' })
     expect((await post()).status).toBe(200)
+    expect(retrieve).toHaveBeenCalledExactlyOnceWith(session.id, {
+      expand: ['line_items'],
+    })
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('does not send confirmation for non-zero no_payment_required', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      payment_status: 'no_payment_required',
+      amount_total: 4999,
+      amount_subtotal: 4999,
+      total_details: { amount_discount: 0 },
+      metadata: { ...session.metadata },
+      line_items: { data: [] },
+    })
+    expect((await post()).status).toBe(200)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends confirmation for zero-total order with no_payment_required', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      payment_status: 'no_payment_required',
+      amount_total: 0,
+      amount_subtotal: 0,
+      total_details: { amount_discount: 0 },
+      metadata: { ...session.metadata, shipping_fee: '0' },
+      line_items: { data: [] },
+    })
+    expect((await post()).status).toBe(200)
     expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0][0].template.variables).toMatchObject({
+      amount: '0.00',
+      shippingFee: 'Free',
+      productsAmount: '0.00',
+    })
+  })
+
+  it('handles delayed success: unpaid completed then async_payment_succeeded sends confirmation once', async () => {
+    // First webhook: checkout.session.completed with unpaid payment — no confirmation
+    retrieve.mockResolvedValue({ ...session, payment_status: 'unpaid' })
+    expect((await post()).status).toBe(200)
+    expect(send).not.toHaveBeenCalled()
+
+    // Second webhook: checkout.session.async_payment_succeeded with paid payment — confirmation sent
+    retrieve.mockResolvedValue({ ...session, payment_status: 'paid' })
+    const asyncSucceededBody = eventBody(
+      'checkout.session.async_payment_succeeded',
+    )
+    const asyncSignature = sign(asyncSucceededBody)
+    expect(
+      (await post(asyncSucceededBody, asyncSignature)).status,
+    ).toBe(200)
+    expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Order Confirmed - CliffRise',
+    })
   })
 
   it('currently sends a second confirmation on duplicate delivery', async () => {

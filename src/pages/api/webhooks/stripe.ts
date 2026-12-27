@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro'
 import type Stripe from 'stripe'
 import { getStripe } from '@services/stripe'
+import { isCheckoutSettled } from '@services/checkout'
 import { emailService } from '@services/email'
 import { getLang, getTranslations } from '@utils/i18'
 import { escapeHtml, formatPrice, isPresent, isTestMode } from '@utils/func'
@@ -178,7 +179,10 @@ export const POST: APIRoute = async ({ request }) => {
     }
   }
 
-  if (event.type === 'checkout.session.completed') {
+  if (
+    event.type === 'checkout.session.completed' ||
+    event.type === 'checkout.session.async_payment_succeeded'
+  ) {
     let session = event.data.object as Stripe.Checkout.Session
     if (!isTestMode) {
       const stripe = getStripe()
@@ -190,7 +194,7 @@ export const POST: APIRoute = async ({ request }) => {
     const lang = getLang({ lang: session.metadata?.lang })
     const t = getTranslations({ lang }).email
 
-    if (customerEmail) {
+    if (customerEmail && isCheckoutSettled(session)) {
       const result = await emailService.get(request).send({
         from: OWNER_EMAIL,
         to: customerEmail,
@@ -205,6 +209,11 @@ export const POST: APIRoute = async ({ request }) => {
       if (!result.success) {
         console.error('Order confirmation email failed:', result.error)
       }
+    } else if (customerEmail) {
+      console.error(
+        'Order confirmation skipped: payment not settled',
+        session.payment_status,
+      )
     } else {
       console.error('Order confirmation email skipped: missing customer email')
     }

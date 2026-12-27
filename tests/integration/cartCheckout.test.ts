@@ -39,6 +39,7 @@ function shopper() {
   const data = new Map<string, unknown>()
   const session = {
     get: async (key: string) => structuredClone(data.get(key)),
+    delete: (key: string) => data.delete(key),
     set: vi.fn((key: string, value: unknown) => {
       data.set(key, structuredClone(value))
     }),
@@ -416,16 +417,24 @@ describe('checkout sessions', () => {
     expect(await shopper().session.get('shipping')).toBeUndefined()
   })
 
-  it.each(['open', 'expired', null])(
+  it.each([
+    ['open', 'unpaid'],
+    ['expired', 'unpaid'],
+    [null, 'unpaid'],
+  ] as const)(
     'preserves cart and shipping when Stripe returns %s',
-    async (status) => {
+    async (status, paymentStatus) => {
       const ctx = shopper()
       await cart.addToCart.orThrow.call(ctx, chalk)
       await checkout.saveShipping.orThrow.call(ctx, office)
-      retrieveSession.mockResolvedValue({ status, customer_details: null })
+      retrieveSession.mockResolvedValue({
+        status,
+        payment_status: paymentStatus,
+        customer_details: null,
+      })
       expect(
         await checkout.getCheckoutStatus.orThrow.call(ctx, { sessionId }),
-      ).toEqual({ status, customerEmail: null })
+      ).toEqual({ status, paymentStatus, customerEmail: null, isSettled: false })
       expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
       expect(await ctx.session.get('shipping')).toEqual(office)
     },
@@ -437,6 +446,7 @@ describe('checkout sessions', () => {
     await cart.addToCart.orThrow.call(ctx, chalk)
     await cart.addToCart.orThrow.call(other, chalk)
     await checkout.saveShipping.orThrow.call(ctx, office)
+    await prepareCheckout(ctx.session, 'en', null)
     retrieveSession.mockResolvedValue({
       status: 'complete',
       payment_status: 'paid',
@@ -446,7 +456,9 @@ describe('checkout sessions', () => {
       await checkout.getCheckoutStatus.orThrow.call(ctx, { sessionId }),
     ).toEqual({
       status: 'complete',
+      paymentStatus: 'paid',
       customerEmail: 'buyer@example.com',
+      isSettled: true,
     })
     expect(retrieveSession).toHaveBeenCalledExactlyOnceWith(sessionId)
     expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
@@ -464,6 +476,204 @@ describe('checkout sessions', () => {
     ).rejects.toThrow('Stripe unavailable')
     expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
   })
+
+  it('keeps cart intact when status is complete but payment is unpaid', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    await checkout.saveShipping.orThrow.call(ctx, office)
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'unpaid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    expect(
+      await checkout.getCheckoutStatus.orThrow.call(ctx, { sessionId }),
+    ).toEqual({
+      status: 'complete',
+      paymentStatus: 'unpaid',
+      customerEmail: 'buyer@example.com',
+      isSettled: false,
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+  })
+
+  it('clears cart and saves email for no_payment_required zero-total order', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    await checkout.saveShipping.orThrow.call(ctx, office)
+    await prepareCheckout(ctx.session, 'en', null)
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'no_payment_required',
+      amount_total: 0,
+      customer_details: { email: 'buyer@example.com' },
+    })
+    const result = await getCheckoutSuccess(sessionId, ctx.session)
+    expect(result).toEqual({
+      status: 'complete',
+      paymentStatus: 'no_payment_required',
+      customerEmail: 'buyer@example.com',
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+    expect(await ctx.session.get('orderEmail')).toBe('buyer@example.com')
+  })
+
+  it('does not restore a previous confirmation during a new unpaid checkout', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    await checkout.saveShipping.orThrow.call(ctx, office)
+    await prepareCheckout(ctx.session, 'en', null)
+    retrieveSession.mockResolvedValueOnce({
+      status: 'complete',
+      payment_status: 'paid',
+      customer_details: { email: 'previous@example.com' },
+    })
+    await getCheckoutSuccess(sessionId, ctx.session)
+    expect(await getCheckoutSuccess(null, ctx.session)).toEqual({
+      status: 'complete',
+      customerEmail: 'previous@example.com',
+    })
+
+    const nextId = 'cs_test_next'
+    createSession.mockResolvedValueOnce({ id: nextId })
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    await prepareCheckout(ctx.session, 'en', null)
+    const noConfirmation = { status: null, customerEmail: null }
+    expect(await getCheckoutSuccess(null, ctx.session)).toEqual(noConfirmation)
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'unpaid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    expect(await getCheckoutSuccess(nextId, ctx.session)).toEqual({
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      customerEmail: null,
+    })
+    expect(await ctx.session.get('orderEmail')).toBeUndefined()
+    expect(await getCheckoutSuccess(null, ctx.session)).toEqual(noConfirmation)
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+  })
+
+  it('transitions from unpaid to paid on refresh: cart cleared and email saved', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    await checkout.saveShipping.orThrow.call(ctx, office)
+    await prepareCheckout(ctx.session, 'en', null)
+
+    // First check: unpaid — cart intact, no confirmation saved
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'unpaid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    expect(await getCheckoutSuccess(sessionId, ctx.session)).toEqual({
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      customerEmail: null,
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+    expect(await ctx.session.get('orderEmail')).toBeUndefined()
+
+    // Second check: payment settled — cart cleared, email saved
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'paid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    expect(await getCheckoutSuccess(sessionId, ctx.session)).toEqual({
+      status: 'complete',
+      paymentStatus: 'paid',
+      customerEmail: 'buyer@example.com',
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+    expect(await ctx.session.get('orderEmail')).toBe('buyer@example.com')
+  })
+
+  it('deducts the purchased quantity only once when the same item is added again', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, { ...chalk, quantity: 2 })
+    await checkout.saveShipping.orThrow.call(ctx, office)
+    await prepareCheckout(ctx.session, 'en', null)
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'paid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    await getCheckoutSuccess(sessionId, ctx.session)
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+    await getCheckoutSuccess(sessionId, ctx.session)
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+  })
+
+  it('settles overlapping checkouts against their own carts', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    await checkout.saveShipping.orThrow.call(ctx, office)
+    await prepareCheckout(ctx.session, 'en', null)
+
+    const secondId = 'cs_test_second'
+    createSession.mockResolvedValueOnce({ id: secondId })
+    await cart.addToCart.orThrow.call(ctx, { ...shirt, kind: 'M' })
+    await prepareCheckout(ctx.session, 'en', null)
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'paid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    await getCheckoutSuccess(sessionId, ctx.session)
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([
+      expect.objectContaining({ id: '2:M', quantity: 1 }),
+    ])
+
+    // The first checkout finished while the second was still processing.
+    retrieveSession.mockResolvedValueOnce({
+      status: 'complete',
+      payment_status: 'unpaid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    expect(await getCheckoutSuccess(secondId, ctx.session)).toMatchObject({
+      status: 'pending',
+      customerEmail: null,
+    })
+    expect(await getCheckoutSuccess(null, ctx.session)).toEqual({
+      status: null,
+      customerEmail: null,
+    })
+    await getCheckoutSuccess(secondId, ctx.session)
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+  })
+
+  it('preserves items added to cart after checkout when payment settles', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    await checkout.saveShipping.orThrow.call(ctx, office)
+    await prepareCheckout(ctx.session, 'en', null)
+
+    // Customer adds a shirt after checkout begins
+    await cart.addToCart.orThrow.call(ctx, { ...shirt, kind: 'M' })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([
+      createCartItem(),
+      expect.objectContaining({ id: '2:M' }),
+    ])
+
+    // Payment settles — only chalk (from snapshot) is cleared, shirt remains
+    retrieveSession.mockResolvedValue({
+      status: 'complete',
+      payment_status: 'paid',
+      customer_details: { email: 'buyer@example.com' },
+    })
+    expect(await getCheckoutSuccess(sessionId, ctx.session)).toEqual({
+      status: 'complete',
+      paymentStatus: 'paid',
+      customerEmail: 'buyer@example.com',
+    })
+    const remaining = await cart.getCart.orThrow.call(ctx)
+    expect(remaining).toHaveLength(1)
+    expect(remaining[0].id).toBe('2:M')
+    expect(await ctx.session.get('orderEmail')).toBe('buyer@example.com')
+  })
 })
 
 describe('checkout success page', () => {
@@ -472,12 +682,18 @@ describe('checkout success page', () => {
     async (email) => {
       const ctx = shopper()
       await cart.addToCart.orThrow.call(ctx, chalk)
+      await checkout.saveShipping.orThrow.call(ctx, office)
+      await prepareCheckout(ctx.session, 'en', null)
       retrieveSession.mockResolvedValue({
         status: 'complete',
         payment_status: 'paid',
         customer_details: email ? { email } : null,
       })
-      const expected = { status: 'complete', customerEmail: email }
+      const expected = {
+        status: 'complete',
+        paymentStatus: 'paid',
+        customerEmail: email,
+      }
       expect(await getCheckoutSuccess(sessionId, ctx.session)).toEqual(expected)
       expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
       expect(await ctx.session.get('orderEmail')).toBe(email)
@@ -485,7 +701,10 @@ describe('checkout success page', () => {
       // The clean URL can be refreshed without another Stripe lookup or
       // clearing items added since the purchase.
       await cart.addToCart.orThrow.call(ctx, chalk)
-      expect(await getCheckoutSuccess(null, ctx.session)).toEqual(expected)
+      expect(await getCheckoutSuccess(null, ctx.session)).toEqual({
+        status: 'complete',
+        customerEmail: email,
+      })
       expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
       expect(retrieveSession).toHaveBeenCalledOnce()
       expect(await getCheckoutSuccess(null, shopper().session)).toEqual({
@@ -495,20 +714,27 @@ describe('checkout success page', () => {
     },
   )
 
-  it.each(['open', 'expired', 'error'])(
+  it.each([
+    ['open', 'unpaid'],
+    ['expired', 'unpaid'],
+    ['error', null],
+  ] as const)(
     'does not save a confirmation for %s',
-    async (status) => {
+    async (status, paymentStatus) => {
       const ctx = shopper()
       await cart.addToCart.orThrow.call(ctx, chalk)
       if (status === 'error') {
         retrieveSession.mockRejectedValue(new Error('Stripe unavailable'))
+        const result = await getCheckoutSuccess(sessionId, ctx.session)
+        expect(result).toEqual({ status: 'error', customerEmail: null })
       } else {
-        retrieveSession.mockResolvedValue({ status })
+        retrieveSession.mockResolvedValue({
+          status,
+          payment_status: paymentStatus,
+        })
+        const result = await getCheckoutSuccess(sessionId, ctx.session)
+        expect(result).toEqual({ status, paymentStatus, customerEmail: null })
       }
-      expect(await getCheckoutSuccess(sessionId, ctx.session)).toEqual({
-        status,
-        customerEmail: null,
-      })
       expect(await ctx.session.get('orderEmail')).toBeUndefined()
       expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
     },

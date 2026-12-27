@@ -24,6 +24,7 @@ const makeSessionCompletedEvent = (
       id: overrides.id ?? 'cs_test_123',
       object: 'checkout.session',
       status: 'complete',
+      payment_status: 'paid',
       amount_total: overrides.amount_total ?? 2999,
       currency: overrides.currency ?? 'eur',
       total_details: {
