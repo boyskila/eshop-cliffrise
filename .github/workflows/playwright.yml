@@ -1,12 +1,77 @@
-name: Playwright Tests
+name: CI
+
 on:
-  workflow_dispatch: {}
   push:
     branches: [main]
   pull_request:
     branches: [main, release]
+
+env:
+  # Dummy provider values — these cannot activate in production. They mirror
+  # playwright.config.ts so tests run without real credentials.
+  PLAYWRIGHT_TEST: 'true'
+  PUBLIC_GOOGLE_ANALYTICS_ID: 'G-TEST'
+  PUBLIC_TURNSTILE_SITE_KEY: 'playwright'
+  SITE_URL: 'http://127.0.0.1:4321'
+  STRIPE_SECRET_KEY: 'sk_test_local'
+  STRIPE_PUBLIC_KEY: 'pk_test_local'
+  STRIPE_WEBHOOK_SECRET: 'whsec_local'
+  STRIPE_SHIPPING_RATE_STANDARD: 'shr_standard'
+  STRIPE_SHIPPING_RATE_FREE: 'shr_free'
+  SPEEDY_USERNAME: 'playwright'
+  SPEEDY_PASSWORD: 'playwright'
+  RESEND_API_KEY: 're_local'
+  RESEND_TEMPLATE_ID: 'order-confirmation'
+  OWNER_EMAIL: 'CliffRise <hello@cliffrise.com>'
+  BCC_EMAIL: 'rise@cliffrise.com'
+
 jobs:
-  test:
+  lint:
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+      - name: Run ESLint
+        run: npm run lint
+
+  typecheck:
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+      - name: Run TypeScript check
+        run: npm run typecheck
+
+  vitest:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+      - name: Run unit and integration tests with V8 coverage
+        run: npm run test:unit:coverage && npm run test:integration:coverage
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-coverage
+          path: coverage/
+          retention-days: 30
+
+  playwright:
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     services:
@@ -21,19 +86,6 @@ jobs:
           --health-retries 5
     env:
       REDIS_URL: redis://localhost:6379
-      RESEND_API_KEY: ${{ vars.RESEND_API_KEY }}
-      RESEND_TEMPLATE_ID: ${{ vars.RESEND_TEMPLATE_ID }}
-      SITE_URL: http://127.0.0.1:4321
-      STRIPE_SECRET_KEY: ${{ vars.STRIPE_SECRET_KEY }}
-      STRIPE_PUBLIC_KEY: ${{ vars.STRIPE_PUBLIC_KEY }}
-      STRIPE_WEBHOOK_SECRET: ${{ vars.STRIPE_WEBHOOK_SECRET }}
-      OWNER_EMAIL: ${{ vars.OWNER_EMAIL }}
-      BCC_EMAIL: ${{ vars.BCC_EMAIL }}
-      STRIPE_SHIPPING_RATE_FREE: ${{ vars.STRIPE_SHIPPING_RATE_FREE }}
-      STRIPE_SHIPPING_RATE_STANDARD: ${{ vars.STRIPE_SHIPPING_RATE_STANDARD }}
-      PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
-      SPEEDY_USERNAME: playwright
-      SPEEDY_PASSWORD: playwright
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,13 +95,49 @@ jobs:
         run: npm ci
       - name: Build app
         run: npm run build
-      - name: Install Playwright Browsers
-        run: npx playwright install --with-deps
-      - name: Run Playwright tests
-        run: npm run test
+      - name: Install Playwright Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
+      - name: Run Playwright tests with browser coverage
+        run: npm run test:coverage
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: playwright-report
           path: playwright-report/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-coverage
+          path: coverage/
+          retention-days: 30
+
+  coverage-check:
+    needs: [vitest, playwright]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+      - name: Download Vitest coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: vitest-coverage
+          path: coverage/
+      - name: Download Playwright coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: playwright-coverage
+          path: coverage/
+      - name: Check combined line coverage
+        run: npm run coverage:check
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-reports
+          path: coverage/
           retention-days: 30
