@@ -78,8 +78,12 @@ test.describe('Kind Selector', () => {
     },
   )
 
-  for (const failure of ['action error', 'network failure']) {
-    test(`retains the selected size and quantity for retry after an add-to-cart ${failure}`, async ({
+  for (const failure of [
+    'action error',
+    'network failure',
+    'unavailable size',
+  ]) {
+    test(`retains size and quantity for retry when adding to cart fails (${failure})`, async ({
       page,
     }) => {
       const release = Promise.withResolvers<void>()
@@ -88,6 +92,15 @@ test.describe('Kind Selector', () => {
         async (route) => {
           await release.promise
           if (failure === 'network failure') return route.abort('failed')
+          if (failure === 'unavailable size') {
+            // Simulate a stale selection against the real catalog and action.
+            const response = await route.fetch({
+              postData: { ...route.request().postDataJSON(), kind: 'XXL' },
+            })
+            expect(response.ok()).toBe(true)
+            expect(await response.text()).toContain('fields')
+            return route.fulfill({ response })
+          }
           await route.fulfill({
             status: 400,
             json: {
@@ -125,6 +138,7 @@ test.describe('Kind Selector', () => {
       await expect(size).toHaveAttribute('aria-pressed', 'true')
       await expect(page.locator('output')).toHaveText('2')
       await expect(notification).toBeHidden()
+      await expect(page.getByText('Added', { exact: true })).toBeHidden()
       await expect(
         page.getByRole('button', { name: 'Shopping cart with 0 items' }),
       ).toBeVisible()
