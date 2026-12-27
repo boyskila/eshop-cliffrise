@@ -1,0 +1,499 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CliffRise · Checkout checks</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #172e35;
+        background: #edf2f2;
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+      }
+      main {
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: clamp(335px, 30%, 405px) 1fr;
+      }
+      aside {
+        padding: 21px;
+        overflow: auto;
+        background: white;
+        border-right: 1px solid #d5dfdf;
+      }
+      header,
+      .row,
+      nav {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+      header {
+        justify-content: space-between;
+        color: #086359;
+        font-weight: 700;
+        font-size: 12px;
+        letter-spacing: 0.08em;
+      }
+      h1 {
+        font-size: 25px;
+        letter-spacing: -0.03em;
+        margin: 10px 0;
+      }
+      h2 {
+        font-size: 13px;
+        margin: 17px 0 7px;
+      }
+      p {
+        margin: 8px 0;
+      }
+      ol {
+        padding-left: 22px;
+        margin: 10px 0;
+      }
+      li {
+        padding-left: 3px;
+        margin: 5px 0;
+      }
+      button,
+      select {
+        font: inherit;
+        font-weight: 600;
+        color: inherit;
+        background: white;
+        border: 1px solid #bdcbcc;
+        border-radius: 7px;
+        padding: 8px 11px;
+        cursor: pointer;
+        font-size: 14px;
+      }
+      button:hover:enabled {
+        background: #e8f4f0;
+      }
+      button:disabled,
+      fieldset:disabled button {
+        opacity: 0.42;
+        cursor: default;
+      }
+      .primary,
+      .primary:hover:enabled {
+        color: white;
+        background: #09695e;
+        border-color: #09695e;
+      }
+      select {
+        max-width: 100%;
+        width: 100%;
+        margin-bottom: 8px;
+      }
+      fieldset {
+        border: 0;
+        min-width: 0;
+        padding: 0;
+        margin: 0;
+      }
+      small,
+      #event {
+        font-size: 13px;
+        color: #51666b;
+      }
+      #expected {
+        border-left: 3px solid #0b8170;
+        background: #edf8f4;
+        padding: 10px 12px;
+        border-radius: 0 6px 6px 0;
+      }
+      #inbox {
+        margin: 10px 0;
+        padding: 10px;
+        border: 1px solid #d5dfdf;
+        border-radius: 7px;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      #results {
+        border-top: 1px solid #d5dfdf;
+        padding-top: 14px;
+        margin-top: 16px;
+      }
+      #event {
+        overflow-wrap: anywhere;
+      }
+      section {
+        min-width: 0;
+        display: grid;
+        grid-template-rows: auto auto 1fr;
+        padding: 12px;
+        gap: 8px;
+      }
+      nav button {
+        font-size: 13px;
+        padding: 6px 9px;
+      }
+      output {
+        display: block;
+        color: #456166;
+        font: 13px/1.6 monospace;
+        overflow-wrap: anywhere;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        border: 1px solid #cddada;
+        background: white;
+        border-radius: 10px;
+      }
+      @media (max-width: 800px) {
+        main {
+          display: block;
+        }
+        aside {
+          overflow: visible;
+        }
+        section {
+          height: 90dvh;
+        }
+        button {
+          min-height: 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <aside>
+        <header>CLIFFRISE / LOCAL TEST <span id="count"></span></header>
+        <h1>Checkout checks</h1>
+        <label for="cases">Choose a scenario</label>
+        <select id="cases"></select>
+        <button class="primary" id="start">Start with a fresh cart</button>
+        <p>
+          <small
+            >Resets this browser’s local test session and test inbox. No real
+            payments or emails. Dismiss the cookie banner if it covers the
+            checkout button.</small
+          >
+        </p>
+        <ol id="steps"></ol>
+        <p id="expected"></p>
+        <h2>Simulate payment</h2>
+        <select id="orders" aria-label="Select checkout">
+          <option>Reach the payment screen first</option>
+        </select>
+        <fieldset id="controls" disabled class="row">
+          <button data-action="paid" class="primary">Pay</button>
+          <button data-action="pending">Pending</button>
+          <button data-action="failed">Fail delayed</button>
+          <button data-action="expired">Expire</button>
+          <button data-action="free">Zero total</button>
+        </fieldset>
+        <p id="event" role="status">
+          Use the controls here to send a simulated webhook.
+        </p>
+        <div id="inbox" aria-live="polite">Test inbox · 0 emails</div>
+        <div class="row" id="results">
+          <button id="pass">✓ Pass</button><button id="fail">✕ Fail</button
+          ><button id="clear">Clear result</button>
+        </div>
+        <p>
+          <small
+            >Results stay in this browser. Select another case to
+            continue.</small
+          >
+        </p>
+      </aside>
+      <section>
+        <nav aria-label="Shop shortcuts">
+          <button data-go="/en/products/1/">Chalk</button>
+          <button data-go="/en/products/4/">T-shirt</button>
+          <button data-go="/bg/products/1/">Български</button>
+          <button data-go="/en/checkout/success/">Clean success URL</button>
+          <button id="refresh">Refresh shop</button>
+          <button id="return" disabled>Revisit return</button>
+        </nav>
+        <output id="path"></output>
+        <iframe title="Local CliffRise shop" id="shop"></iframe>
+      </section>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id)
+      const setup =
+        'Click Buy for one Chunky Chalk, open the cart and proceed to checkout. Search for Burgas, select the office and continue to payment.'
+      const cases = [
+        [
+          'Paid order',
+          [
+            setup,
+            'Check €4.50 shipping. Click Pay in this panel, then Refresh shop. Open Chalk to check the cart.',
+          ],
+          'Thank You! and buyer@example.com persist on refresh. The URL loses the session ID. The cart is empty and the inbox has one confirmation.',
+        ],
+        [
+          'Cancel and retry',
+          [
+            setup,
+            'Click Cancel test payment inside the shop. Open Clean success URL, then Chalk. Check the cart and check out again. Click Pay in this panel.',
+          ],
+          'Both visits before retry show an error, with no email. The cart keeps one chalk. Only the successful retry confirms the order and sends one email.',
+        ],
+        [
+          'Pending → paid',
+          [
+            setup,
+            'Click Pending, then Refresh shop. Check Clean success URL and open Chalk. Select Pay in the panel to settle the pending checkout.',
+          ],
+          'Processing survives refresh, the clean URL shows no success, one chalk remains and the inbox is empty. After settlement, expect one confirmation and an empty cart.',
+        ],
+        [
+          'Pending → failed',
+          [
+            setup,
+            'Click Pending, then Fail delayed. Refresh shop. Open Clean success URL and check the cart via Chalk.',
+          ],
+          'No Thank You!, buyer address or email. One chalk remains. The return can still say processing because Stripe reports unpaid for both states.',
+        ],
+        [
+          'Expired checkout',
+          [
+            setup,
+            'Click Expire. Refresh shop and open Clean success URL. Open Chalk to inspect the cart.',
+          ],
+          'No confirmation on either URL and no email. The cart still contains one chalk.',
+        ],
+        [
+          'Fully discounted order',
+          [
+            'Add two Chalk items. Choose Burgas at checkout and verify free shipping.',
+            'Click Zero total to simulate a full discount, then Refresh shop and open Chalk.',
+          ],
+          'The order is confirmed without payment. One email shows 0.00 EUR and the cart is empty after refresh.',
+        ],
+        [
+          'More of the same item',
+          [
+            setup,
+            'Click Pending. Open Chalk and add one more. Verify two in the cart. Click Pay in this panel.',
+            'Open Chalk, then Revisit return and open Chalk again.',
+          ],
+          'Exactly one chalk remains both times. Revisiting the settled return does not deduct it again or send a second email.',
+        ],
+        [
+          'Different product added',
+          [
+            setup,
+            'Click Pending. Open T-shirt, choose M and add one. Click Pay in this panel. Open Chalk and inspect the cart.',
+          ],
+          'The paid chalk is gone. One size M shirt remains. There is one email.',
+        ],
+        [
+          'Two overlapping checkouts',
+          [
+            setup,
+            'Click Pending for A. Open T-shirt, add size M and check out the whole cart again to create B. Click Pending for B.',
+            'Select A and Pay. Open Chalk to check that only the shirt remains. Select B, click Revisit return, then Clean success URL. Finally Pay B.',
+          ],
+          'A removes only the chalk. B stays pending without showing A’s success on the clean URL. After B settles the cart is empty, with two emails in total.',
+        ],
+        [
+          'Previous order, new checkout',
+          [
+            setup,
+            'Click Pay. Open Chalk and repeat checkout in the same browser without resetting. Click Pending. Open Clean success URL, then Chalk.',
+          ],
+          'The second checkout never shows the first order’s confirmation or email address. One chalk remains. The inbox still contains only the first order’s email.',
+        ],
+        [
+          'Bulgarian checkout',
+          [
+            'Use Български. Add one item, open the cart and select Бургас for shipping. Continue to payment.',
+            'Click Pending and Refresh shop. Click Pay, then Refresh shop again.',
+          ],
+          'Both processing and confirmation are in Bulgarian. The return stays under /bg/. The single email subject starts with Поръчката е потвърдена.',
+        ],
+      ]
+      const shop = $('shop'),
+        orders = $('orders'),
+        picker = $('cases')
+      const records = new Map()
+      const marks = JSON.parse(localStorage.getItem('checkout-checks') || '{}')
+      const headers = {
+        'Content-Type': 'application/json',
+        'x-test-inbox': crypto.randomUUID(),
+      }
+      let busy = false
+      function draw() {
+        const index = picker.selectedIndex < 0 ? 0 : picker.selectedIndex
+        picker.replaceChildren(
+          ...cases.map(
+            ([name], i) =>
+              new Option((marks[name] || '○') + ' ' + (i + 1) + '. ' + name, i),
+          ),
+        )
+        picker.selectedIndex = index
+        $('count').textContent =
+          Object.keys(marks).length + ' / ' + cases.length + ' CHECKED'
+        const [, steps, expected] = cases[index]
+        $('steps').replaceChildren(
+          ...steps.map((step) => {
+            const li = document.createElement('li')
+            li.textContent = step
+            return li
+          }),
+        )
+        $('expected').textContent = expected
+      }
+      picker.onchange = draw
+      for (const [id, mark] of [
+        ['pass', '✓'],
+        ['fail', '✕'],
+        ['clear', ''],
+      ]) {
+        $(id).onclick = () => {
+          const name = cases[picker.selectedIndex][0]
+          if (mark) marks[name] = mark
+          else delete marks[name]
+          localStorage.setItem('checkout-checks', JSON.stringify(marks))
+          draw()
+        }
+      }
+      function controls() {
+        const order = records.get(orders.value)
+        $('controls').disabled = busy || !order
+        $('start').disabled = busy
+        $('return').disabled = !order?.url || busy
+        orders.disabled = busy || !records.size
+        for (const button of document.querySelectorAll('[data-action]')) {
+          const allowed =
+            order?.state === 'open'
+              ? ['paid', 'pending', 'expired', 'free']
+              : order?.state === 'pending'
+                ? ['paid', 'failed']
+                : []
+          button.disabled = !allowed.includes(button.dataset.action)
+        }
+      }
+      function selectOrder(id) {
+        orders.replaceChildren(
+          ...Array.from(
+            records,
+            ([key, record]) =>
+              new Option(
+                record.name + ' · ' + record.state + ' · …' + key.slice(-6),
+                key,
+              ),
+          ),
+        )
+        if (!records.size)
+          orders.add(new Option('Reach the payment screen first', ''))
+        orders.value = id
+        controls()
+      }
+      shop.onload = () => {
+        const { pathname, search } = shop.contentWindow.location
+        $('path').textContent = pathname + search
+        const id = new URLSearchParams(search).get('session_id')
+        if (!id || !/^cs_test_[a-zA-Z0-9]+$/.test(id)) return
+        if (!records.has(id))
+          records.set(id, {
+            name: 'Checkout ' + String.fromCharCode(65 + records.size),
+            state: 'open',
+          })
+        selectOrder(id)
+      }
+      orders.onchange = controls
+      for (const button of document.querySelectorAll('[data-go]'))
+        button.onclick = () => (shop.src = button.dataset.go)
+      $('refresh').onclick = () => shop.contentWindow.location.reload()
+      $('return').onclick = () => (shop.src = records.get(orders.value).url)
+      async function request(path, data) {
+        const response = await fetch(path, {
+          headers,
+          ...(data ? { method: 'POST', body: JSON.stringify(data) } : {}),
+        })
+        if (!response.ok)
+          throw new Error(
+            'Test request failed (' +
+              response.status +
+              '). Start a fresh cart and try again.',
+          )
+        if (response.headers.get('content-type')?.includes('application/json'))
+          return response.json()
+      }
+      async function run(action) {
+        busy = true
+        controls()
+        try {
+          if (action === 'reset') {
+            await request('/api/test/payment/', { action })
+            await request('/api/test/delete-emails/')
+            records.clear()
+            selectOrder('')
+            $('inbox').textContent = 'Test inbox · 0 emails'
+            $('event').textContent =
+              'Use this panel for payments. Use the shop button only to cancel.'
+            shop.src =
+              picker.selectedIndex === cases.length - 1
+                ? '/bg/products/1/'
+                : '/en/products/1/'
+            return
+          }
+          const id = orders.value,
+            order = records.get(id)
+          const { url, type, data } = await request('/api/test/payment/', {
+            action,
+            clientSecret: id + '_secret',
+          })
+          order.state = action
+          order.url = url
+          selectOrder(id)
+          const result = await fetch('/api/webhooks/stripe/', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ type, data }),
+          })
+          if (!result.ok)
+            throw new Error('Webhook returned HTTP ' + result.status)
+          $('event').textContent = order.name + ' · ' + type
+          shop.src = url
+          const { emails } = await request('/api/test/sent-emails/')
+          $('inbox').textContent =
+            'Test inbox · ' +
+            emails.length +
+            (emails.length === 1 ? ' email' : ' emails')
+          for (const mail of emails) {
+            const line = document.createElement('p')
+            const vars = mail.template.variables
+            line.textContent =
+              mail.subject +
+              ' · ' +
+              vars.sessionId +
+              ' · ' +
+              vars.amount +
+              ' ' +
+              vars.currency
+            $('inbox').append(line)
+          }
+        } catch (error) {
+          $('event').textContent = error.message
+        } finally {
+          busy = false
+          controls()
+        }
+      }
+      $('start').onclick = () => run('reset')
+      for (const button of document.querySelectorAll('[data-action]'))
+        button.onclick = () => run(button.dataset.action)
+      draw()
+      controls()
+      shop.src = '/en/products/1/'
+    </script>
+  </body>
+</html>

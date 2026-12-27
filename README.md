@@ -149,6 +149,23 @@ fixtures and Astro's locale URL builder. The routing settings in
 Run `npm run test:unit -- siteUrls productImages` for canonical and alternate
 URLs, gallery images and product card ordering.
 
+## Manual checkout scenarios
+
+With local Redis on port 6379 and port 4321 free, run
+`npm run test:checkout:manual` and open
+[Checkout checks](http://127.0.0.1:4321/checkout.html). Use a separate browser
+profile or private window. **Start with a fresh cart** clears the local shopper
+session for that browser and the panel's test inbox.
+
+Choose a scenario, start it, and follow the steps alongside the shop. Dismiss
+the cookie banner if it covers the shipping form. Use the panel's payment
+controls to simulate Stripe events and check the fake inbox. The shop's own
+**Cancel test payment** button simulates cancellation. **Refresh shop** reloads
+only the storefront. Pass and fail marks stay in local browser storage.
+
+This preview uses test providers and unsigned webhook fixtures. No real card
+or email account is needed. Stop it with Ctrl+C before running Playwright.
+
 ## Playwright tests
 
 Install the browsers with `npx playwright install chromium webkit`, run a local Redis
