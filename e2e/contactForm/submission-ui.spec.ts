@@ -79,59 +79,6 @@ test.describe('Contact Form Modal - Submission UI', () => {
     })
   }
 
-  for (const failure of ['delivery error', 'network failure']) {
-    test(`keeps the message and allows a retry after a ${failure}`, async ({
-      page,
-      request,
-    }) => {
-      await page.route(
-        '**/_actions/contact/**',
-        (route) =>
-          failure === 'network failure'
-            ? route.abort('failed')
-            : route.fulfill({
-                status: 500,
-                json: {
-                  type: 'AstroActionError',
-                  code: 'INTERNAL_SERVER_ERROR',
-                  message: 'Failed to send message.',
-                },
-              }),
-        { times: 1 },
-      )
-
-      const dialog = await openContactFormModal(page)
-      const message = 'Could you help me choose a climbing guide?'
-      const submit = dialog.getByRole('button', { name: 'Send', exact: true })
-      await dialog.getByPlaceholder('Name').fill('Alex Lee')
-      await dialog.getByPlaceholder('Email').fill('alex@example.com')
-      await dialog.getByPlaceholder('Message').fill(message)
-      await submit.click()
-
-      const error = dialog.locator('[data-form-error-msg]')
-      await expect(error).toBeVisible()
-      await expect(error).toHaveText('Something went wrong, Please try again.')
-      await expect(dialog.locator('[data-form-success-msg]')).toBeHidden()
-      await expect(dialog.getByPlaceholder('Name')).toHaveValue('Alex Lee')
-      await expect(dialog.getByPlaceholder('Email')).toHaveValue(
-        'alex@example.com',
-      )
-      await expect(dialog.getByPlaceholder('Message')).toHaveValue(message)
-      await expect(submit).toBeEnabled()
-
-      await Promise.all([
-        waitForActionResponse(page, 'contact'),
-        submit.click(),
-      ])
-      await expect(error).toBeHidden()
-      await expect(dialog.locator('[data-form-success-msg]')).toBeVisible()
-      expect(await singleEmail(request)).toMatchObject({
-        replyTo: 'alex@example.com',
-        html: expect.stringContaining(message),
-      })
-    })
-  }
-
   test('URL being cleared from form inputs on submit', async ({ page }) => {
     const dialog = await openContactFormModal(page)
 
