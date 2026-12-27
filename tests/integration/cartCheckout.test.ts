@@ -28,8 +28,8 @@ vi.mock('@services/stripe', () => ({
   }),
 }))
 
-const chalk = { productId: '1', lang: 'en' }
-const shirt = { productId: '2', lang: 'en' }
+const chalk = { productId: '1', lang: 'en' } as const
+const shirt = { productId: '2', lang: 'en' } as const
 const office = { office: 'Sofia', officeId: 115 }
 const sessionId = 'cs_test_checkout'
 
@@ -165,7 +165,9 @@ describe('cart sessions', () => {
         ...chalk,
         productId: 'missing',
       }),
-    ).toEqual({})
+    ).toMatchObject({
+      fields: { productId: expect.any(Array) },
+    })
     vi.mocked(getProducts).mockRejectedValueOnce(
       new Error('Catalog unavailable'),
     )
@@ -216,6 +218,210 @@ describe('cart sessions', () => {
     })
     expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
   })
+
+  it('rejects unsupported catalog languages before looking up products', async () => {
+    const ctx = shopper()
+    await expect(
+      // @ts-expect-error Direct HTTP requests can bypass the typed client.
+      cart.addToCart.orThrow.call(ctx, { ...chalk, lang: 'unknown' }),
+    ).rejects.toMatchObject({ fields: { lang: expect.any(Array) } })
+    expect(getProducts).not.toHaveBeenCalled()
+    expect(ctx.session.set).not.toHaveBeenCalled()
+  })
+
+  it('rejects adding an outOfStock product without modifying the cart', async () => {
+    vi.mocked(getProducts).mockResolvedValueOnce([
+      createCartItem({ id: '3', name: 'Liquid Chalk', outOfStock: true }),
+    ])
+    const ctx = shopper()
+    const result = await cart.addToCart.orThrow.call(ctx, {
+      ...chalk,
+      productId: '3',
+    })
+    expect(result).toMatchObject({
+      fields: { productId: expect.any(Array) },
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+  })
+
+  it('rejects adding an unknown product ID without modifying the cart', async () => {
+    const ctx = shopper()
+    const result = await cart.addToCart.orThrow.call(ctx, {
+      ...chalk,
+      productId: 'nonexistent',
+    })
+    expect(result).toMatchObject({
+      fields: { productId: expect.any(Array) },
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+  })
+
+  it.each([undefined, ''])(
+    'requires a selection for a product with variants (kind: %s)',
+    async (kind) => {
+      const ctx = shopper()
+      await cart.addToCart.orThrow.call(ctx, chalk)
+      const result = await cart.addToCart.orThrow.call(ctx, { ...shirt, kind })
+      expect(result).toMatchObject({ fields: { kind: expect.any(Array) } })
+      expect(ctx.session.set).toHaveBeenCalledOnce()
+      expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+    },
+  )
+
+  it('rejects adding an unknown kind without modifying the cart', async () => {
+    const ctx = shopper()
+    const result = await cart.addToCart.orThrow.call(ctx, {
+      ...shirt,
+      kind: 'XL',
+    })
+    expect(result).toMatchObject({
+      fields: { kind: expect.any(Array) },
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+  })
+
+  it('rejects adding a kind on a product without variants', async () => {
+    const ctx = shopper()
+    const result = await cart.addToCart.orThrow.call(ctx, {
+      ...chalk,
+      kind: 'M',
+    })
+    expect(result).toMatchObject({
+      fields: { kind: expect.any(Array) },
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+  })
+
+  it('rejects adding a variant with inStock false without modifying the cart', async () => {
+    vi.mocked(getProducts).mockResolvedValueOnce([
+      createCartItem(),
+      createCartItem({
+        id: '2',
+        name: 'Shirt',
+        image: '/shirt.jpg',
+        kind: [
+          { name: 'M', inStock: true, image: '/medium.jpg' },
+          { name: 'L', inStock: false },
+        ],
+      }),
+    ])
+    const ctx = shopper()
+    const result = await cart.addToCart.orThrow.call(ctx, {
+      ...shirt,
+      kind: 'L',
+    })
+    expect(result).toMatchObject({
+      fields: { kind: expect.any(Array) },
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([])
+  })
+
+  it('rejects a repeated add when the product went out of stock', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    expect(await cart.getCartCount.orThrow.call(ctx)).toEqual({ count: 1 })
+
+    vi.mocked(getProducts).mockResolvedValueOnce([
+      createCartItem({ id: '1', name: 'Chunky Chalk', outOfStock: true }),
+    ])
+    const result = await cart.addToCart.orThrow.call(ctx, chalk)
+    expect(result).toMatchObject({
+      fields: { productId: expect.any(Array) },
+    })
+    expect(await cart.getCartCount.orThrow.call(ctx)).toEqual({ count: 1 })
+  })
+
+  it('rejects a quantity increase when the product went out of stock', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+
+    vi.mocked(getProducts).mockResolvedValueOnce([
+      createCartItem({ id: '1', name: 'Chunky Chalk', outOfStock: true }),
+    ])
+    const result = await cart.updateQuantity.orThrow.call(ctx, {
+      productId: '1',
+      quantity: 5,
+    })
+    expect(result).toEqual([createCartItem()])
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+  })
+
+  it('checks the original catalog language when increasing a localized variant', async () => {
+    const ctx = shopper()
+    vi.mocked(getProducts).mockImplementation(async (lang) => [
+      createCartItem({
+        id: '5',
+        href: `/${lang}/products/5/`,
+        kind: [{ name: lang === 'bg' ? 'син' : 'blue', inStock: true }],
+      }),
+    ])
+    await cart.addToCart.orThrow.call(ctx, {
+      productId: '5',
+      lang: 'bg',
+      kind: 'син',
+    })
+    await cart.updateQuantity.orThrow.call(ctx, {
+      productId: '5:син',
+      quantity: 2,
+    })
+    expect(await cart.getCart.orThrow.call(ctx)).toMatchObject([
+      { id: '5:син', quantity: 2 },
+    ])
+  })
+
+  it('blocks increases on a line that now requires a variant', async () => {
+    const ctx = shopper()
+    await cart.addToCart.orThrow.call(ctx, chalk)
+    vi.mocked(getProducts).mockResolvedValue([
+      createCartItem({ kind: [{ name: 'Large', inStock: true }] }),
+    ])
+    await cart.updateQuantity.orThrow.call(ctx, { productId: '1', quantity: 2 })
+    expect(ctx.session.set).toHaveBeenCalledOnce()
+    expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
+  })
+
+  it.each([
+    ['product sold out', [createCartItem({ id: '2', outOfStock: true })]],
+    ['product removed', []],
+    [
+      'size sold out',
+      [createCartItem({ id: '2', kind: [{ name: 'M', inStock: false }] })],
+    ],
+    [
+      'size removed',
+      [createCartItem({ id: '2', kind: [{ name: 'L', inStock: true }] })],
+    ],
+  ] as const)(
+    'blocks further purchases but allows reducing and removing a line when the %s',
+    async (_, catalog) => {
+      const ctx = shopper()
+      const selection = { ...shirt, kind: 'M' }
+      await cart.addToCart.orThrow.call(ctx, chalk)
+      await cart.addToCart.orThrow.call(ctx, { ...selection, quantity: 3 })
+      const before = await cart.getCart.orThrow.call(ctx)
+      vi.mocked(getProducts).mockResolvedValue([...catalog])
+      const repeated = await cart.addToCart.orThrow.call(ctx, selection)
+      expect(repeated).toHaveProperty('fields')
+      const increase = await cart.updateQuantity.orThrow.call(ctx, {
+        productId: '2:M',
+        quantity: 4,
+      })
+      expect(increase).toEqual(before)
+      expect(ctx.session.set).toHaveBeenCalledTimes(2)
+      expect(await cart.getCart.orThrow.call(ctx)).toEqual(before)
+
+      await cart.updateQuantity.orThrow.call(ctx, {
+        productId: '2:M',
+        quantity: 1,
+      })
+      expect(await cart.getCart.orThrow.call(ctx)).toEqual([
+        before[0],
+        { ...before[1], quantity: 1 },
+      ])
+      await cart.removeFromCart.orThrow.call(ctx, { productId: '2:M' })
+      expect(await cart.getCart.orThrow.call(ctx)).toEqual([before[0]])
+    },
+  )
 })
 
 describe('checkout preparation', () => {
@@ -434,7 +640,12 @@ describe('checkout sessions', () => {
       })
       expect(
         await checkout.getCheckoutStatus.orThrow.call(ctx, { sessionId }),
-      ).toEqual({ status, paymentStatus, customerEmail: null, isSettled: false })
+      ).toEqual({
+        status,
+        paymentStatus,
+        customerEmail: null,
+        isSettled: false,
+      })
       expect(await cart.getCart.orThrow.call(ctx)).toEqual([createCartItem()])
       expect(await ctx.session.get('shipping')).toEqual(office)
     },

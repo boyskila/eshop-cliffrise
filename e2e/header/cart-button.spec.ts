@@ -10,18 +10,19 @@ const addProductToCart = async (
   page: Page,
   productId: string,
   quantity = 1,
+  kind?: string,
 ) => {
   const ok = await page.evaluate(
-    async ({ productId, quantity }) => {
+    async ({ productId, quantity, kind }) => {
       const response = await fetch('/_actions/addToCart/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId, lang: 'en', quantity }),
+        body: JSON.stringify({ productId, lang: 'en', quantity, kind }),
       })
 
       return response.ok
     },
-    { productId, quantity },
+    { productId, quantity, kind },
   )
 
   expect(ok).toBeTruthy()
@@ -195,7 +196,7 @@ test.describe('Cart interactions', () => {
       cartAfterSecondAdd.locator('span', { hasText: '2' }),
     ).toBeVisible()
 
-    await addProductToCart(page, '3')
+    await addProductToCart(page, '4', 1, 'M')
     const cartAfterThirdAdd = page.getByLabel('Shopping cart with 3 items')
     await expect(cartAfterThirdAdd).toBeVisible()
     await expect(
@@ -210,7 +211,7 @@ test.describe('Cart interactions', () => {
 
     await addProductToCart(page, '1')
     await addProductToCart(page, '2')
-    await addProductToCart(page, '3')
+    await addProductToCart(page, '4', 1, 'M')
     const cartBtn = header.getByLabel(/3 items/i)
 
     await cartBtn.click()

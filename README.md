@@ -33,10 +33,13 @@ prerendered. Their `getStaticPaths` functions share one paginated Stripe catalog
 load and pass localized products through page props, so no catalog request
 happens while serving these pages.
 
-Because the catalog is baked into the build, **a Stripe product or price change
-only goes live on the next deploy.** This repository does not currently trigger
-deployments from Stripe webhooks. `@astrojs/sitemap` picks these routes up from
-the build output, so the sitemap needs no manual page list.
+The storefront displays Stripe product and price changes after the next deploy.
+Adding a product or increasing its quantity checks the current catalog, including
+the selected variant in the original product language. If a product or variant
+becomes unavailable, shoppers can still reduce its quantity or remove it.
+
+Stripe webhooks do not trigger deployments. `@astrojs/sitemap` picks these routes
+up from the build output, so the sitemap needs no manual page list.
 
 Checkout, actions, and `/api/` stay on-demand; those depend on the session and
 must not be cached.
