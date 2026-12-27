@@ -1,6 +1,7 @@
 import type { APIContext } from 'astro'
 import { getRelativeLocaleUrl } from 'astro:i18n'
 import { SITE_URL } from 'astro:env/server'
+import type Stripe from 'stripe'
 import type { Locale, ShippingInfo } from '@types'
 import { formatPrice } from '@utils/func'
 import { getShippingEligibility } from '@utils/shipping'
@@ -9,6 +10,7 @@ import { getStripeShippingRate } from '@utils/stripeShipping'
 import { getStripe } from './stripe'
 
 type Session = APIContext['session']
+const cartSnapshotKey = (sessionId: string) => `cartSnapshot:${sessionId}`
 
 export async function prepareCheckout(
   session: Session,
@@ -74,18 +76,50 @@ export async function prepareCheckout(
     },
     locale: lang,
   })
+  // Delayed payments can settle after another checkout starts in the same cart.
+  session?.set(
+    cartSnapshotKey(created.id),
+    new Map(cart.map(({ id, quantity }) => [id, quantity])),
+  )
+  session?.delete('orderEmail')
   return {
     redirect: `${getRelativeLocaleUrl(lang, 'checkout')}?session_id=${created.id}`,
   }
 }
 
+export const isCheckoutSettled = (
+  session: Pick<
+    Stripe.Checkout.Session,
+    'status' | 'payment_status' | 'amount_total'
+  >,
+): boolean =>
+  session.status === 'complete' &&
+  (session.payment_status === 'paid' ||
+    (session.payment_status === 'no_payment_required' &&
+      session.amount_total === 0))
+
 export async function getCheckoutStatus(sessionId: string, session: Session) {
   const checkout = await getStripe().checkout.sessions.retrieve(sessionId)
-  if (checkout.status === 'complete') {
-    session?.set('cart', [])
+  const isSettled = isCheckoutSettled(checkout)
+  const key = cartSnapshotKey(sessionId)
+  if (isSettled && session) {
+    const purchased = await session.get<Map<string, number>>(key)
+    if (purchased) {
+      const cart = (await session.get('cart')) ?? []
+      const remaining = cart.flatMap((item) => {
+        const quantity = item.quantity - (purchased.get(item.id) ?? 0)
+        return quantity > 0 ? [{ ...item, quantity }] : []
+      })
+      session.set('cart', remaining)
+      session.delete(key)
+    }
+  } else if (checkout.status === 'expired') {
+    session?.delete(key)
   }
   return {
     status: checkout.status,
+    paymentStatus: checkout.payment_status,
+    isSettled,
     customerEmail: checkout.customer_details?.email ?? null,
   }
 }
@@ -106,10 +140,23 @@ export async function getCheckoutSuccess(
 
   try {
     const result = await getCheckoutStatus(sessionId, session)
-    if (result.status === 'complete') {
+    const finalStatus =
+      result.status === 'complete'
+        ? result.isSettled
+          ? 'complete'
+          : 'pending'
+        : result.status
+    if (result.isSettled) {
       session?.set('orderEmail', result.customerEmail)
+    } else {
+      // Another checkout may have settled since this one was created.
+      session?.delete('orderEmail')
     }
-    return result
+    return {
+      status: finalStatus,
+      paymentStatus: result.paymentStatus,
+      customerEmail: result.isSettled ? result.customerEmail : null,
+    }
   } catch {
     return { status: 'error', customerEmail: null }
   }

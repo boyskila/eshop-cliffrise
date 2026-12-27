@@ -361,7 +361,9 @@
     "continueShopping": "Continue Shopping",
     "shippingFee": "Shipping",
     "freeShipping": "Free shipping",
-    "freeShippingThreshold": "Free shipping on orders over"
+    "freeShippingThreshold": "Free shipping on orders over",
+    "processing": "Your payment is being processed. Please wait.",
+    "processingMessage": "We're finalizing your purchase. You can continue shopping while we process the payment."
   },
   "email": {
     "orderConfirmedSubject": "Order Confirmed - CliffRise",

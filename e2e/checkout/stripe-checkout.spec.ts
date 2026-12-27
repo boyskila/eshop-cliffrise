@@ -34,6 +34,52 @@ test.describe('Embedded checkout', () => {
     ).toBeVisible()
   })
 
+  test('a delayed payment shows processing until a refresh confirms settlement', async ({
+    page,
+  }) => {
+    const id = new URL(page.url()).searchParams.get('session_id')
+    const clientSecret = `${id}_secret`
+    const pending = await page.request.post('/api/test/payment/', {
+      data: { clientSecret, pending: true },
+    })
+    expect(pending.ok()).toBeTruthy()
+    const { url } = await pending.json()
+    await page.goto(url)
+    const processing = page.getByRole('heading', {
+      name: /Your payment is being processed/,
+    })
+    await expect(processing).toBeVisible()
+    await expect(page.getByText(/buyer@example.com/)).toHaveCount(0)
+    await page.reload()
+    await expect(processing).toBeVisible()
+
+    await page.goto('/en/checkout/success/')
+    await expect(
+      page.getByRole('heading', { name: /Something went wrong/ }),
+    ).toBeVisible()
+    await gotoAndWaitForCart(page, '/en/products/1/')
+    await expect(
+      page.getByRole('button', {
+        name: 'Shopping cart with 1 item',
+        exact: true,
+      }),
+    ).toBeVisible()
+
+    await page.goto(url)
+    await expect(processing).toBeVisible()
+    const paid = await page.request.post('/api/test/payment/', {
+      data: { clientSecret, paid: true },
+    })
+    expect(paid.ok()).toBeTruthy()
+    await page.reload()
+    await expect(page).toHaveURL('/en/checkout/success/')
+    await expect(page.getByText(/buyer@example.com/)).toBeVisible()
+    await gotoAndWaitForCart(page, '/en/products/1/')
+    await expect(
+      page.getByRole('button', { name: 'Shopping cart with 0 items' }),
+    ).toBeVisible()
+  })
+
   test('a failed attempt keeps the order recoverable until a successful retry', async ({
     page,
   }) => {
