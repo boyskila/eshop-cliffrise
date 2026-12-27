@@ -361,7 +361,9 @@
     "continueShopping": "Продължи пазаруването",
     "shippingFee": "Доставка",
     "freeShipping": "Безплатна доставка",
-    "freeShippingThreshold": "Безплатна доставка при поръчки над"
+    "freeShippingThreshold": "Безплатна доставка при поръчки над",
+    "processing": "Вашето плащане се обработва. Моля, изчакайте.",
+    "processingMessage": "Финализираме поръчката ви. Можете да продължите пазаруването докато плащането се обработва."
   },
   "email": {
     "orderConfirmedSubject": "Поръчката е потвърдена – CliffRise",

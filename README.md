@@ -124,12 +124,16 @@ change is to keep the last successful list on all three failures, return an
 empty list if none exists and retry on the next request. A failed refresh
 should not start a new one-hour cache period on the server or in the browser.
 
-The webhook tests document three current risks. A completed session can trigger
-confirmation while payment is pending. Repeated deliveries can send duplicate
-confirmations. Email failures are logged and acknowledged with HTTP 200.
-For reliable delivery, check payment status, handle delayed payment success
-and persist one retryable confirmation job per Checkout Session before
-acknowledging the event.
+Checkout confirms a completed Stripe session only when it is paid or when
+`no_payment_required` accompanies a zero total. Subscribe the webhook to both
+`checkout.session.completed` and `checkout.session.async_payment_succeeded`.
+While payment is pending, the return page keeps the session ID for refresh.
+After settlement, the shopper's return removes the quantities captured for
+that checkout once, preserving later additions.
+
+Repeated webhook deliveries can still send duplicate confirmations. Email
+failures are logged and acknowledged with HTTP 200. Reliable delivery requires
+one retryable confirmation job per Checkout Session before acknowledgment.
 
 Run `npm run test:integration -- contactForm` to check form validation,
 HTML escaping, email recipients and delivery failures. These tests pass
