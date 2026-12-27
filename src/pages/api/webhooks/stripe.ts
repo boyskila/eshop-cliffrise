@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro'
 import type Stripe from 'stripe'
 import { getStripe } from '@services/stripe'
 import { emailService } from '@services/email'
-import { getTranslations } from '@utils/i18'
+import { getLang, getTranslations } from '@utils/i18'
 import { escapeHtml, formatPrice, isPresent, isTestMode } from '@utils/func'
 import type { Locale } from '@types'
 import {
@@ -91,7 +91,7 @@ const getProductsText = async (
 const buildEmailVariables = async (
   session: Stripe.Checkout.Session,
 ): Promise<Record<string, string>> => {
-  const lang = session.metadata?.lang as Locale
+  const lang = getLang({ lang: session.metadata?.lang })
   const translations = getTranslations({ lang })
   const t = translations.email
   const name = escapeHtml(session.customer_details?.name ?? 'Customer')
@@ -187,7 +187,7 @@ export const POST: APIRoute = async ({ request }) => {
       })
     }
     const customerEmail = session.customer_details?.email
-    const lang = session.metadata?.lang as Locale
+    const lang = getLang({ lang: session.metadata?.lang })
     const t = getTranslations({ lang }).email
 
     if (customerEmail) {

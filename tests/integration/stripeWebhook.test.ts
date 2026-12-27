@@ -239,6 +239,50 @@ describe('Stripe payment events', () => {
     expect(listLineItems).not.toHaveBeenCalled()
   })
 
+  it('defaults to Bulgarian when metadata.lang is missing', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      metadata: { shipping_fee: '5.00', shipping_office: 'A & B' },
+    })
+    expect((await post()).status).toBe(200)
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Поръчката е потвърдена – CliffRise',
+    })
+  })
+
+  it('defaults to Bulgarian when metadata.lang is unsupported', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      metadata: { ...session.metadata, lang: 'fr' },
+    })
+    expect((await post()).status).toBe(200)
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Поръчката е потвърдена – CliffRise',
+    })
+  })
+
+  it('uses English when metadata.lang is English', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      metadata: { ...session.metadata, lang: 'en' },
+    })
+    expect((await post()).status).toBe(200)
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Order Confirmed - CliffRise',
+    })
+  })
+
+  it('uses Bulgarian when metadata.lang is Bulgarian', async () => {
+    retrieve.mockResolvedValue({
+      ...session,
+      metadata: { ...session.metadata, lang: 'bg' },
+    })
+    expect((await post()).status).toBe(200)
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Поръчката е потвърдена – CliffRise',
+    })
+  })
+
   it('supports legacy product metadata and infers the pre-discount subtotal', async () => {
     retrieve.mockResolvedValue({
       ...session,
