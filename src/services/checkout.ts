@@ -61,6 +61,7 @@ export async function prepareCheckout(
     return_url: `${siteUrl}${getRelativeLocaleUrl(lang, 'checkout/success')}?session_id={CHECKOUT_SESSION_ID}`,
     customer_creation: 'always',
     metadata: {
+      lang,
       shipping_office: shipping.office,
       shipping_fee: shippingRate.amountEur.toFixed(2),
       product_count: String(cart.length),
