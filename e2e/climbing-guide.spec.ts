@@ -99,13 +99,18 @@ test(
     })
     const results = page.getByRole('search').getByRole('link')
     await search.fill("don't worry")
-    await expect(results).toHaveAccessibleName('Don’t worry Kartelejka 8a?')
+    await expect(results).toHaveAccessibleName('10. Don’t worry Kartelejka 8a?')
+    await expect(results.locator('mark')).toHaveText('Don’t worry')
     await search.fill('  DUSTY   bo  ')
     await expect(results).toHaveCount(2)
     await expect(results.first()).toHaveAccessibleName(
-      'Dusty boy The Shelter 6c+',
+      '20. Dusty boy The Shelter 6c+',
     )
-    await results.filter({ hasText: 'Dusty boy ext.' }).click()
+    await expect(results.locator('mark')).toHaveText(['Dusty bo', 'Dusty bo'])
+    await expect(results.last()).toHaveAccessibleName(
+      '21. Dusty boy ext. The Shelter 7c',
+    )
+    await results.last().locator('mark').click()
     await expect(page).toHaveURL(
       '/en/climbing-guide/zaslona/#zaslona-map-route-21',
     )
@@ -123,7 +128,8 @@ test(
     ).toBeVisible()
     await sectorSearch.fill('тетевен')
     await expect(results).toHaveCount(1)
-    await expect(results).toHaveAccessibleName('Teteven klan The Shelter 8b')
+    await expect(results).toHaveAccessibleName('27. Teteven klan 8b')
+    await expect(results.locator('mark')).toHaveText('Teteven')
     await expect(page.getByRole('search').getByRole('status')).toHaveText(
       '1 of 40 routes',
     )
@@ -167,12 +173,19 @@ test('clears empty searches and opens a hidden route by keyboard in Bulgarian', 
   await expect(noMatches).toBeHidden()
   await expect(page.getByRole('search').getByRole('link')).toHaveCount(0)
   await expect(page.locator('#blue-wheel-map-route-1')).toBeHidden()
+  await search.fill('chet')
+  await expect(page.getByRole('search').locator('mark')).toHaveText([
+    'Чет',
+    'Чет',
+    'Чет',
+  ])
   await search.fill('коНАН')
   await expect(page.getByRole('search').getByRole('link')).toHaveCount(3)
   await search.fill('koNAN')
   const results = page.getByRole('search').getByRole('link')
   await expect(results).toHaveCount(3)
-  await expect(results.first()).toHaveAccessibleName('Конан Синьото колело 6a')
+  await expect(results.first()).toHaveAccessibleName('1. Конан 6a')
+  await expect(results.first().locator('mark')).toHaveText('Конан')
   await search.press('Enter')
   await expect(page.locator('#blue-wheel-map-route-1')).toHaveAttribute(
     'data-pinned',

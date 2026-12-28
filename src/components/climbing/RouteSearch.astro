@@ -73,19 +73,27 @@ const total = sectors.reduce((count, sector) => count + sector.routes.length, 0)
   <template>
     <li>
       <a
-        class="flex min-h-11 items-center justify-between gap-3 px-3 py-2 hover:bg-neutral-100 focus-visible:bg-neutral-100 focus-visible:outline-offset-[-2px]"
+        class="flex min-h-11 items-center gap-2 px-3 py-1.5 text-sm hover:bg-neutral-100 focus-visible:bg-neutral-100 focus-visible:outline-offset-[-2px]"
       >
-        <span class="min-w-0">
-          <strong class="block break-words"></strong>
-          <small class="block text-sm text-neutral-600"></small>
-        </span>
-        <b class="rounded-sm bg-black px-1.5 text-sm text-white"></b>
+        <span class="w-6 shrink-0 text-right text-neutral-600 tabular-nums"
+        ></span>
+        <strong class="min-w-0 flex-1 break-words font-semibold"></strong>
+        {
+          !sector && (
+            <small class="max-w-[30%] text-right text-xs text-neutral-600" />
+          )
+        }
+        <b
+          class="min-w-10 shrink-0 rounded-sm bg-black px-1.5 text-center text-white"
+        ></b>
       </a>
     </li>
   </template>
 </search>
 
 <script>
+  import { normalizeRouteQuery, routeMatchRanges } from './routeNames'
+
   type Sector = {
     name: string
     href: string
@@ -99,12 +107,8 @@ const total = sectors.reduce((count, sector) => count + sector.routes.length, 0)
   const results = search.querySelector('ul')!
   const status = search.querySelector<HTMLElement>('[role="status"]')!
   const template = search.querySelector('template')!
-  const normalize = (value: string) => {
-    return value.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ')
-  }
-
   const updateResults = () => {
-    const query = normalize(input.value)
+    const query = normalizeRouteQuery(input.value)
     results.replaceChildren()
     status.textContent = ''
     dropdown.hidden = !query
@@ -114,18 +118,30 @@ const total = sectors.reduce((count, sector) => count + sector.routes.length, 0)
 
     for (const sector of sectors) {
       sector.routes.forEach(({ name, alternateName, grade }, index) => {
-        if (
-          !normalize(name).includes(query) &&
-          !normalize(alternateName ?? '').includes(query)
-        ) {
+        const matches = routeMatchRanges(name, alternateName, query)
+        if (!matches.length) {
           return
         }
         const item = template.content.cloneNode(true) as DocumentFragment
         const link = item.querySelector('a')!
-        link.href = sector.href + (index + 1)
+        const number = index + 1
+        link.href = sector.href + number
         link.tabIndex = results.childElementCount === 0 ? 0 : -1
-        link.querySelector('strong')!.textContent = name
-        link.querySelector('small')!.textContent = sector.name
+        link.querySelector('span')!.textContent = `${number}.`
+        const title = link.querySelector('strong')!
+        let offset = 0
+        for (const { start, end } of matches) {
+          const highlight = document.createElement('mark')
+          highlight.className = 'rounded-xs bg-amber-200 text-inherit'
+          highlight.textContent = name.slice(start, end)
+          title.append(name.slice(offset, start), highlight)
+          offset = end
+        }
+        title.append(name.slice(offset))
+        const sectorLabel = link.querySelector('small')
+        if (sectorLabel) {
+          sectorLabel.textContent = sector.name
+        }
         link.querySelector('b')!.textContent = grade
         results.append(item)
       })

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getRouteNames } from '@components/climbing/routeNames'
+import {
+  getRouteNames,
+  normalizeRouteQuery,
+  routeMatchRanges,
+} from '@components/climbing/routeNames'
 import { climbingSectors } from '@data/climbingSectors'
 
 describe('climbing route names', () => {
@@ -34,5 +38,43 @@ describe('climbing route names', () => {
       expect(getRouteNames(name, 'en').name).not.toMatch(/\p{Script=Cyrillic}/u)
       expect(getRouteNames(name, 'bg').name).toBe(name)
     }
+  })
+})
+
+describe('route name highlights', () => {
+  it.each([
+    ['Dusty boy ext.', '  DUSTY    bo ', ['Dusty bo']],
+    ['Don’t worry', "n't", ['n’t']],
+    ['Kuku ext.', 'ku', ['Ku', 'ku']],
+    ['Dusty boy ext.', '.', ['.']],
+    ['Dusty boy ext.', '.*', []],
+    ['Kuku', '   ', []],
+  ] as const)(
+    'finds literal matches for %s and %s',
+    (name, query, expected) => {
+      const matches = routeMatchRanges(
+        name,
+        undefined,
+        normalizeRouteQuery(query),
+      )
+      expect(matches.map(({ start, end }) => name.slice(start, end))).toEqual(
+        expected,
+      )
+    },
+  )
+
+  it.each([
+    ['Четпром L3', 'en', 'чет', 'Chet'],
+    ['Четпром L3', 'bg', 'het', 'Чет'],
+    ['Камък, ножица, хартия', 'bg', 'hartia', 'хартия'],
+    ['Камък, ножица, хартия', 'en', 'ия', 'ia'],
+    ['Ощипана мома', 'en', 'щ', 'sht'],
+    ['Ощипана мома', 'bg', 'sht', 'щ'],
+  ] as const)('maps %s in %s for %s', (original, lang, query, expected) => {
+    const { name, alternateName } = getRouteNames(original, lang)
+    const matches = routeMatchRanges(name, alternateName, query)
+    expect(matches.map(({ start, end }) => name.slice(start, end))).toEqual([
+      expected,
+    ])
   })
 })
