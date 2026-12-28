@@ -83,8 +83,8 @@ const getProductsText = async (
   try {
     const lineItems = await getSessionLineItems(session)
     return buildProductsText(lineItems, lang)
-  } catch (err) {
-    console.error('Failed to load Stripe line items:', err)
+  } catch {
+    // Keep the totals-only fallback. The handler logs missing products.
     return ''
   }
 }
@@ -96,13 +96,6 @@ const buildConfirmationEmail = async (session: Stripe.Checkout.Session) => {
   const amount = ((session.amount_total ?? 0) / 100).toFixed(2)
   const currency = (session.currency ?? 'EUR').toUpperCase()
   const products = await getProductsText(session, lang)
-  if (!products) {
-    console.error('Order confirmation email has no products', {
-      sessionId: session.id,
-      metadataKeys: Object.keys(session.metadata ?? {}),
-      hasExpandedLineItems: Boolean(session.line_items?.data?.length),
-    })
-  }
 
   const shippingFeeRaw = parseFloat(session.metadata?.shipping_fee ?? '0')
   const shippingFeeDisplay =
@@ -174,8 +167,8 @@ export const POST: APIRoute = async ({ request }) => {
         signature,
         STRIPE_WEBHOOK_SECRET,
       )
-    } catch (err) {
-      console.error('Webhook signature verification failed:', err)
+    } catch {
+      console.error('Webhook signature verification failed')
       return new Response('Invalid signature', { status: 400 })
     }
   }
@@ -185,15 +178,36 @@ export const POST: APIRoute = async ({ request }) => {
     event.type === 'checkout.session.async_payment_succeeded'
   ) {
     let session = event.data.object as Stripe.Checkout.Session
-    if (!isTestMode) {
-      const stripe = getStripe()
-      session = await stripe.checkout.sessions.retrieve(session.id, {
-        expand: ['line_items'],
+    const sessionId = session.id
+    // Provider errors can contain customer data or credentials.
+    const logFailure = (category: string, message: string) => {
+      console.error('Stripe webhook', {
+        sessionId,
+        eventId: event.id,
+        category,
+        message,
       })
+    }
+
+    if (!isTestMode) {
+      try {
+        session = await getStripe().checkout.sessions.retrieve(sessionId, {
+          expand: ['line_items'],
+        })
+      } catch {
+        logFailure('stripe_session', 'Failed to retrieve Checkout Session')
+        return new Response(null, { status: 503 })
+      }
     }
     const customerEmail = session.customer_details?.email
     if (customerEmail && isCheckoutSettled(session)) {
       const confirmation = await buildConfirmationEmail(session)
+      if (!confirmation.template.variables.products) {
+        logFailure(
+          'missing_products',
+          'Order confirmation email has no products',
+        )
+      }
       const result = await emailService.get(request).send({
         from: OWNER_EMAIL,
         to: customerEmail,
@@ -202,15 +216,19 @@ export const POST: APIRoute = async ({ request }) => {
       })
 
       if (!result.success) {
-        console.error('Order confirmation email failed:', result.error)
+        if (result.retryable) {
+          logFailure('email_transient', 'Order confirmation send failed')
+          return new Response(null, { status: 503 })
+        }
+        logFailure('email_permanent', 'Order confirmation rejected')
       }
     } else if (customerEmail) {
-      console.error(
+      logFailure(
+        'payment_unsettled',
         'Order confirmation skipped: payment not settled',
-        session.payment_status,
       )
     } else {
-      console.error('Order confirmation email skipped: missing customer email')
+      logFailure('missing_email', 'No customer email for confirmation')
     }
   }
 

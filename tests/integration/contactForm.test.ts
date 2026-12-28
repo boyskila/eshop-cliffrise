@@ -8,7 +8,12 @@ import type { EmailData } from '@types'
 const { providerSend, config } = vi.hoisted(() => ({
   providerSend:
     vi.fn<
-      (email: EmailData) => Promise<{ error: { message: string } | null }>
+      (
+        email: EmailData,
+      ) => Promise<
+        | { data: { id: string }; error: null }
+        | { data: null; error: { message: string; statusCode?: number } }
+      >
     >(),
   config: { bcc: 'copy@example.com' as string | undefined },
 }))
@@ -42,7 +47,9 @@ function submit(fields: Partial<typeof valid> = {}) {
 
 beforeEach(() => {
   config.bcc = 'copy@example.com'
-  providerSend.mockReset().mockResolvedValue({ error: null })
+  providerSend
+    .mockReset()
+    .mockResolvedValue({ data: { id: 'email_local' }, error: null })
   emailService.set(new ResendEmailService('re_local_fixture'))
 })
 
@@ -144,15 +151,18 @@ describe('contact delivery failures', () => {
   }
 
   it.each([
-    ['provider error', 'Mailbox unavailable'],
-    ['network failure', 'Request timed out'],
+    ['provider error', 'Mailbox unavailable for alex@example.com'],
+    ['network failure', 'Request timed out with re_local_fixture'],
     ['non-Error rejection', 'Unknown error'],
   ])(
     'reports a generic action error for a %s and allows a retry',
     async (kind, detail) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       if (kind === 'provider error') {
-        providerSend.mockResolvedValueOnce({ error: { message: detail } })
+        providerSend.mockResolvedValueOnce({
+          data: null,
+          error: { message: detail },
+        })
       } else {
         providerSend.mockRejectedValueOnce(
           kind === 'network failure'
@@ -164,13 +174,27 @@ describe('contact delivery failures', () => {
       await expect(submit()).rejects.toMatchObject(publicError)
       expect(providerSend).toHaveBeenCalledOnce()
       expect(log).toHaveBeenCalledExactlyOnceWith('Contact email send error:', {
-        error: detail,
+        category: 'email_transient',
         messageLength: valid.message.length,
       })
       await expect(submit()).resolves.toEqual({ success: true })
       expect(providerSend).toHaveBeenCalledTimes(2)
     },
   )
+
+  it('logs a permanent rejection without the provider message', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    providerSend.mockResolvedValueOnce({
+      data: null,
+      error: { statusCode: 422, message: 'Invalid address alex@example.com' },
+    })
+
+    await expect(submit()).rejects.toMatchObject(publicError)
+    expect(log).toHaveBeenCalledExactlyOnceWith('Contact email send error:', {
+      category: 'email_permanent',
+      messageLength: valid.message.length,
+    })
+  })
 
   it('turns an unexpected service rejection into an Astro error without exposing details', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -180,10 +204,10 @@ describe('contact delivery failures', () => {
     const attempt = submit()
     await expect(attempt).rejects.toBeInstanceOf(ActionError)
     await expect(attempt).rejects.toMatchObject(publicError)
-    expect(log).toHaveBeenCalledExactlyOnceWith(
-      'Unexpected contact email error:',
-      error,
-    )
+    expect(log).toHaveBeenCalledExactlyOnceWith('Contact email send error:', {
+      category: 'unexpected',
+      messageLength: valid.message.length,
+    })
     expect(send).toHaveBeenCalledOnce()
   })
 })

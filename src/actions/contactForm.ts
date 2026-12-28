@@ -28,6 +28,7 @@ export const contact = defineAction({
     const safeName = escapeHtml(name)
     const safeEmail = escapeHtml(email)
     const safeMessage = formatMultilineHtml(message)
+    let category: 'email_transient' | 'email_permanent' | 'unexpected'
     try {
       const result = await emailService.get(request).send({
         from: OWNER_EMAIL,
@@ -49,28 +50,19 @@ export const contact = defineAction({
           </html>`,
       })
 
-      if (!result.success) {
-        console.error('Contact email send error:', {
-          error: result.error,
-          messageLength: message.length,
-        })
-        throw new ActionError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: 'Failed to send message.',
-        })
-      }
-
-      return { success: true }
-    } catch (err) {
-      if (err instanceof ActionError) {
-        throw err
-      }
-
-      console.error('Unexpected contact email error:', err)
-      throw new ActionError({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Failed to send message.',
-      })
+      if (result.success) return { success: true }
+      category = result.retryable ? 'email_transient' : 'email_permanent'
+    } catch {
+      category = 'unexpected'
     }
+
+    console.error('Contact email send error:', {
+      category,
+      messageLength: message.length,
+    })
+    throw new ActionError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Failed to send message.',
+    })
   },
 })
