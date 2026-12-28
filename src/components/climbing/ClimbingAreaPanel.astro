@@ -6,6 +6,7 @@ import ClimbingGradeFilter from './ClimbingGradeFilter.astro'
 import ClimbingAreaMap from './ClimbingAreaMap.astro'
 import ClimbingMapZoom from './ClimbingMapZoom.astro'
 import GuideShare from './GuideShare.astro'
+import RouteSearch from './RouteSearch.astro'
 
 interface Props {
   areaId: string
@@ -59,6 +60,7 @@ const showLength = routes.some((route) => route.length !== null)
     <slot name="access" />
   </div>
   <div class="mb-3 max-w-lg lg:mb-0" data-grade-panel>
+    <RouteSearch />
     <ClimbingGradeFilter {min} {max} total={routes.length} />
   </div>
   <div data-route-toolbar class="sticky z-30 bg-white py-2">

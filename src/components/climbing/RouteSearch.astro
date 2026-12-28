@@ -1,0 +1,196 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n'
+import { climbingSectors } from '@data/climbingSectors'
+import { getLang, getTranslations } from '@utils/i18'
+
+const lang = getLang(Astro.params)
+const { climbingAreasPage: text } = getTranslations(Astro.params)
+const { sector } = Astro.params
+const searchLabel = sector ? text.searchSectorRoutes : text.searchRoutes
+const sectors = climbingSectors
+  .filter(({ id }) => !sector || id === sector)
+  .map(({ id, routeData }) => {
+    const path = sector
+      ? ''
+      : getRelativeLocaleUrl(lang, `climbing-guide/${id}`)
+    return {
+      name: text.areas[id].name,
+      href: `${path}#${id}-map-route-`,
+      routes: routeData.map(({ name, grade }) => ({ name, grade })),
+    }
+  })
+const total = sectors.reduce((count, sector) => count + sector.routes.length, 0)
+---
+
+<search
+  hidden
+  data-route-search={JSON.stringify(sectors)}
+  class="relative mt-3 max-w-lg"
+>
+  <label
+    class="flex items-center gap-2 rounded-sm border border-neutral-400 px-3 focus-within:ring-2"
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      class="size-5 shrink-0"
+    >
+      <circle cx="10" cy="10" r="7"></circle>
+      <path d="m15 15 6 6"></path>
+    </svg>
+    <input
+      type="search"
+      aria-label={searchLabel}
+      aria-controls="route-search-results"
+      placeholder={searchLabel}
+      autocomplete="off"
+      class="min-h-11 min-w-0 flex-1 outline-none placeholder:text-neutral-600"
+    />
+  </label>
+  <div
+    id="route-search-results"
+    hidden
+    class="absolute inset-x-0 top-full z-40 mt-1 rounded-sm border border-neutral-200 bg-white shadow-lg"
+  >
+    <p
+      role="status"
+      data-empty={text.noRoutesFound}
+      data-count={text.matching.replace('{total}', String(total))}
+      class="bg-neutral-50 px-3 py-2 text-sm text-neutral-600"
+    >
+    </p>
+    <ul
+      class="max-h-[min(18rem,40dvh)] divide-y divide-neutral-200 overflow-y-auto overscroll-contain"
+    >
+    </ul>
+  </div>
+  <template>
+    <li>
+      <a
+        class="flex min-h-11 items-center justify-between gap-3 px-3 py-2 hover:bg-neutral-100 focus-visible:bg-neutral-100 focus-visible:outline-offset-[-2px]"
+      >
+        <span class="min-w-0">
+          <strong class="block break-words"></strong>
+          <small class="block text-sm text-neutral-600"></small>
+        </span>
+        <b class="rounded-sm bg-black px-1.5 text-sm text-white"></b>
+      </a>
+    </li>
+  </template>
+</search>
+
+<script>
+  type Sector = {
+    name: string
+    href: string
+    routes: { name: string; grade: string }[]
+  }
+
+  const search = document.querySelector<HTMLElement>('[data-route-search]')!
+  const sectors: Sector[] = JSON.parse(search.dataset.routeSearch!)
+  const input = search.querySelector('input')!
+  const dropdown = search.querySelector<HTMLElement>('#route-search-results')!
+  const results = search.querySelector('ul')!
+  const status = search.querySelector<HTMLElement>('[role="status"]')!
+  const template = search.querySelector('template')!
+  const normalize = (value: string) => {
+    return value.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ')
+  }
+
+  const updateResults = () => {
+    const query = normalize(input.value)
+    results.replaceChildren()
+    status.textContent = ''
+    dropdown.hidden = !query
+    if (!query) {
+      return
+    }
+
+    for (const sector of sectors) {
+      sector.routes.forEach(({ name, grade }, index) => {
+        if (!normalize(name).includes(query)) {
+          return
+        }
+        const item = template.content.cloneNode(true) as DocumentFragment
+        const link = item.querySelector('a')!
+        link.href = sector.href + (index + 1)
+        link.tabIndex = results.childElementCount === 0 ? 0 : -1
+        link.querySelector('strong')!.textContent = name
+        link.querySelector('small')!.textContent = sector.name
+        link.querySelector('b')!.textContent = grade
+        results.append(item)
+      })
+    }
+    results.scrollTop = 0
+    const count = results.childElementCount
+    status.textContent = count
+      ? status.dataset.count!.replace('{count}', String(count))
+      : status.dataset.empty!
+  }
+
+  const clearSearch = () => {
+    input.value = ''
+    updateResults()
+  }
+  input.addEventListener('input', updateResults)
+  input.addEventListener('focus', updateResults)
+  input.addEventListener('click', () => {
+    if (dropdown.hidden && input.value) {
+      updateResults()
+    }
+  })
+  const dismissOutside = (event: Event) => {
+    if (event.target instanceof Node && !search.contains(event.target)) {
+      dropdown.hidden = true
+    }
+  }
+  document.addEventListener('pointerdown', dismissOutside)
+  document.addEventListener('focusin', dismissOutside)
+  // Keep the focused result as the only Tab stop in the dropdown.
+  results.addEventListener('focusin', (event) => {
+    for (const link of results.querySelectorAll('a')) {
+      link.tabIndex = link === event.target ? 0 : -1
+    }
+  })
+  search.addEventListener('keydown', (event) => {
+    if (event.isComposing) {
+      return
+    }
+    if (event.key === 'Escape' && input.value) {
+      event.stopPropagation()
+      clearSearch()
+      input.focus()
+    } else if (event.key === 'Enter' && event.target === input) {
+      results.querySelector('a')?.click()
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (dropdown.hidden || !results.childElementCount) {
+        return
+      }
+      event.preventDefault()
+      const options = Array.from(results.querySelectorAll('a'))
+      const current = options.findIndex((option) => option === event.target)
+      const next =
+        event.key === 'ArrowDown'
+          ? (options[current + 1] ?? options[0])
+          : (options[current - 1] ?? options.at(-1))
+      next?.focus()
+    }
+  })
+  results.addEventListener('click', (event) => {
+    const link =
+      event.target instanceof Element ? event.target.closest('a') : null
+    if (
+      link?.pathname === location.pathname &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      clearSearch()
+    }
+  })
+  search.hidden = false
+</script>
