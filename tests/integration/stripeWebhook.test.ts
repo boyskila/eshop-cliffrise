@@ -131,7 +131,9 @@ beforeEach(() => {
   createSession.mockReset().mockResolvedValue({ id: session.id })
   retrieve.mockReset().mockResolvedValue(session)
   listLineItems.mockReset().mockResolvedValue({ data: [] })
-  send.mockReset().mockResolvedValue({ error: null })
+  send
+    .mockReset()
+    .mockResolvedValue({ data: { id: 'email_local' }, error: null })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -150,6 +152,11 @@ describe('Stripe webhook verification', () => {
       expect(retrieve).not.toHaveBeenCalled()
       expect(listLineItems).not.toHaveBeenCalled()
       expect(send).not.toHaveBeenCalled()
+      if (header) {
+        expect(console.error).toHaveBeenCalledExactlyOnceWith(
+          'Webhook signature verification failed',
+        )
+      }
     },
   )
 
@@ -524,22 +531,33 @@ describe('Stripe payment events', () => {
 })
 
 describe('Stripe webhook failure handling', () => {
+  const privateDetail =
+    'customer@example.com re_local_fixture <p>Order details</p>'
+
+  const expectFailureLog = (category: string, message: string) => {
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('Stripe webhook', {
+      sessionId: session.id,
+      eventId: 'evt_local',
+      category,
+      message,
+    })
+  }
+
   it.each([null, { email: null }])(
     'skips confirmation when customer details are %j',
     async (customer_details) => {
       retrieve.mockResolvedValue({ ...session, customer_details })
       expect((await post()).status).toBe(200)
       expect(send).not.toHaveBeenCalled()
-      expect(console.error).toHaveBeenCalledWith(
-        'Order confirmation email skipped: missing customer email',
-      )
+      expectFailureLog('missing_email', 'No customer email for confirmation')
     },
   )
 
-  it('propagates a failed session lookup without acknowledging or sending', async () => {
-    retrieve.mockRejectedValue(new Error('Stripe unavailable'))
-    await expect(post()).rejects.toThrow('Stripe unavailable')
+  it('requests redelivery when Stripe cannot retrieve the session', async () => {
+    retrieve.mockRejectedValue(new Error(privateDetail))
+    expect((await post()).status).toBe(503)
     expect(send).not.toHaveBeenCalled()
+    expectFailureLog('stripe_session', 'Failed to retrieve Checkout Session')
   })
 
   it('logs a failed line item lookup and still sends the order totals', async () => {
@@ -548,16 +566,11 @@ describe('Stripe webhook failure handling', () => {
       metadata: null,
       line_items: { data: [] },
     })
-    const error = new Error('Line items unavailable')
-    listLineItems.mockRejectedValue(error)
+    listLineItems.mockRejectedValue(new Error(privateDetail))
     expect((await post()).status).toBe(200)
-    expect(console.error).toHaveBeenCalledWith(
-      'Failed to load Stripe line items:',
-      error,
-    )
-    expect(console.error).toHaveBeenCalledWith(
+    expectFailureLog(
+      'missing_products',
       'Order confirmation email has no products',
-      expect.objectContaining({ sessionId: session.id }),
     )
     expect(send.mock.calls[0][0].template.variables).toMatchObject({
       products: '',
@@ -565,20 +578,87 @@ describe('Stripe webhook failure handling', () => {
     })
   })
 
-  it.each(['provider error', 'rejected request'])(
-    'logs a %s and acknowledges the event',
-    async (message) => {
-      if (message === 'provider error') {
-        send.mockResolvedValue({ error: { message } })
-      } else {
-        send.mockRejectedValue(new Error(message))
-      }
-      expect((await post()).status).toBe(200)
+  it.each([
+    ['service outage', { name: 'internal_server_error', statusCode: 500 }],
+    ['network failure', { name: 'application_error', statusCode: null }],
+    ['request timeout', { statusCode: 408 }],
+    ['conflict', { statusCode: 409 }],
+    ['too early response', { statusCode: 425 }],
+    ['rate limit', { name: 'rate_limit_exceeded', statusCode: 429 }],
+    ['daily quota limit', { name: 'daily_quota_exceeded', statusCode: 429 }],
+    [
+      'monthly quota limit without a status',
+      { name: 'monthly_quota_exceeded' },
+    ],
+    [
+      'outage despite a validation error',
+      { name: 'validation_error', statusCode: 503 },
+    ],
+    ['new error without a status', { name: 'unknown_provider_error' }],
+    ['unknown failure', {}],
+  ] as const)(
+    'requests redelivery for a returned Resend %s',
+    async (_, details) => {
+      send.mockResolvedValue({
+        data: null,
+        error: { ...details, message: privateDetail },
+      })
+      expect((await post()).status).toBe(503)
       expect(send).toHaveBeenCalledOnce()
-      expect(console.error).toHaveBeenCalledWith(
-        'Order confirmation email failed:',
-        message,
-      )
+      expectFailureLog('email_transient', 'Order confirmation send failed')
     },
   )
+
+  it.each([null, {}, { id: '' }, { id: '   ' }, { id: 123 }])(
+    'requests redelivery when Resend returns no usable email ID in %j',
+    async (data) => {
+      send.mockResolvedValueOnce({ data, error: null })
+      expect((await post()).status).toBe(503)
+      expect(send).toHaveBeenCalledOnce()
+      expectFailureLog('email_transient', 'Order confirmation send failed')
+
+      expect((await post()).status).toBe(200)
+      expect(send).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('retries a thrown timeout only when Stripe redelivers the signed event', async () => {
+    const body = eventBody('checkout.session.async_payment_succeeded')
+    send.mockRejectedValueOnce(new DOMException(privateDetail, 'TimeoutError'))
+    expect((await post(body)).status).toBe(503)
+    expect(send).toHaveBeenCalledOnce()
+    expectFailureLog('email_transient', 'Order confirmation send failed')
+
+    expect((await post(body)).status).toBe(200)
+    expect(retrieve).toHaveBeenCalledTimes(2)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+  })
+
+  it.each([
+    { name: 'validation_error', statusCode: 422 },
+    { name: 'invalid_from_address', statusCode: null },
+    { name: 'missing_required_field' },
+    { name: 'application_error', statusCode: 400 },
+    { name: 'invalid_api_key', statusCode: 403 },
+  ])(
+    'acknowledges a permanent Resend $name without logging private details',
+    async (details) => {
+      send.mockResolvedValue({
+        data: null,
+        error: { ...details, message: privateDetail },
+      })
+      expect((await post()).status).toBe(200)
+      expect(send).toHaveBeenCalledOnce()
+      expectFailureLog('email_permanent', 'Order confirmation rejected')
+    },
+  )
+
+  it('also recognizes a permanent rejection thrown by Resend', async () => {
+    send.mockRejectedValue(
+      Object.assign(new Error(privateDetail), { statusCode: 400 }),
+    )
+    expect((await post()).status).toBe(200)
+    expectFailureLog('email_permanent', 'Order confirmation rejected')
+  })
 })
