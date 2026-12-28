@@ -581,8 +581,9 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
   [data-map-zoom-viewer] {
     position: relative;
     margin-inline: -1.25rem;
+    /* A changing browser toolbar must not resize the map and reset its zoom. */
     height: 100vh;
-    height: 100dvh;
+    height: 100svh;
     overflow: hidden;
     overflow: clip;
   }
@@ -628,7 +629,7 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
   @media (min-width: 48rem) and (pointer: coarse) {
     [data-map-zoom-viewer][data-horizontal-pan] .map-viewport {
       height: 80vh;
-      height: 80dvh;
+      height: 80svh;
     }
   }
 

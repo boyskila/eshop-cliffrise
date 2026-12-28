@@ -331,6 +331,32 @@ test.describe('Teteven climbing guide map', () => {
       }
     })
 
+    test('keeps the guide zoom stable when scrolling hides the browser toolbar', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 780 })
+      await page.goto('/en/climbing-guide/')
+      const viewer = page.locator('#teteven-map-zoom')
+      const level = viewer.locator('[data-map-zoom-level]')
+      await expect(level).not.toHaveText('100%')
+      const openingZoom = await level.innerText()
+
+      await page.locator('#guide-map > p').hover()
+      await page.mouse.wheel(0, 100)
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+
+      // Headless Chromium has no toolbar. Simulate it retracting by 64px
+      // while keeping the small viewport at its original height.
+      const session = await page.context().newCDPSession(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await session.send('Emulation.setSmallViewportHeightDifferenceOverride', {
+        difference: 64,
+      })
+      await expect(viewer).toHaveCSS('height', '780px')
+      await expect(level).toHaveText(openingZoom)
+      await session.detach()
+    })
+
     test('pans the guide and sector maps with touch input', async ({
       page,
     }) => {
@@ -374,6 +400,7 @@ test.describe('Teteven climbing guide map', () => {
           viewport.evaluate((view) => ({
             pageY: window.scrollY,
             mapX: view.querySelector('img')!.getBoundingClientRect().x,
+            mapWidth: view.querySelector('img')!.getBoundingClientRect().width,
           }))
 
         const initial = await position()
@@ -395,6 +422,7 @@ test.describe('Teteven climbing guide map', () => {
           .toBeGreaterThan(panned.pageY)
         const scrolled = await position()
         expect(scrolled.mapX).toBe(panned.mapX)
+        expect(scrolled.mapWidth).toBe(panned.mapWidth)
         await session.detach()
       }
     })
