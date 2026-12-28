@@ -26,6 +26,7 @@
  */
 import { guideGrades as grades } from '@data/climbingSectors'
 import { getTranslations } from '@utils/i18'
+import GuideShare from './GuideShare.astro'
 
 interface Props {
   min?: number
@@ -48,7 +49,7 @@ const bounds = [
   class="w-full min-w-0"
 >
   <legend class="sr-only">{text.gradeFilter}</legend>
-  <div class="flex items-center justify-between gap-2 text-sm">
+  <div class="flex items-center justify-between gap-1 text-sm sm:gap-2">
     <strong
       ><span class="hidden sm:inline">{text.gradeFilter}</span><span
         class="sm:hidden">{text.grade}</span
@@ -65,6 +66,7 @@ const bounds = [
       class="min-h-10 cursor-pointer font-semibold underline underline-offset-4 disabled:text-neutral-400 disabled:no-underline"
       >{text.reset}</button
     >
+    <GuideShare target="filters" />
   </div>
   <div class="grade-slider">
     <div class="grade-slider__fill" aria-hidden="true"></div>
@@ -103,6 +105,8 @@ const bounds = [
 </fieldset>
 
 <script>
+  type GradeRange = [minimum: number, maximum: number]
+
   document
     .querySelectorAll<HTMLElement>('[data-grade-filter]')
     .forEach((root) => {
@@ -115,7 +119,9 @@ const bounds = [
       const maxThumb = root.querySelector<HTMLInputElement>(
         '[data-grade-thumb="max"]',
       )
-      if (!controls || !minThumb || !maxThumb) return
+      if (!controls || !minThumb || !maxThumb) {
+        return
+      }
       const grades: string[] = JSON.parse(controls.dataset.grades!)
       const minValue = controls.querySelector('[data-grade-value="min"]')!
       const maxValue = controls.querySelector('[data-grade-value="max"]')!
@@ -127,38 +133,100 @@ const bounds = [
       const output =
         controls.querySelector<HTMLOutputElement>('[data-match-count]')!
       const empty = controls.querySelector<HTMLElement>('[data-no-matches]')!
-      const key = 'cliffrise:grade-range'
+      const storageKey = 'cliffrise:grade-range'
       const groups = Array.from(
         root.querySelectorAll<HTMLElement>('[data-sector-grades]'),
-        (element) => ({
-          element,
-          ranges: JSON.parse(element.dataset.sectorGrades!) as [
-            number,
-            number,
-          ][],
-          count: element.querySelector<HTMLElement>('[data-sector-count]')!,
-        }),
+        (element) => {
+          return {
+            element,
+            ranges: JSON.parse(element.dataset.sectorGrades!) as GradeRange[],
+            count: element.querySelector<HTMLElement>('[data-sector-count]')!,
+          }
+        },
       )
-      const restore = () => {
-        minThumb.value = minThumb.defaultValue
-        maxThumb.value = maxThumb.defaultValue
+      const parseRange = (
+        low: string,
+        high: string,
+      ): GradeRange | undefined => {
+        const minimum = grades.indexOf(low)
+        const maximum = grades.indexOf(high)
+        if (minimum >= 0 && maximum >= minimum) {
+          return [minimum, maximum]
+        }
+      }
+      const readSavedRange = () => {
         try {
-          const saved = sessionStorage.getItem(key)
-          if (!saved) return
-          const [low, high] = saved.split(',')
-          const lowIndex = grades.indexOf(low)
-          const highIndex = grades.indexOf(high)
-          if (lowIndex < 0 || highIndex < lowIndex) return
-          // Keep the saved preference for other sectors. If it doesn't overlap
-          // this one, leave both handles at the sector's limits.
-          const minimum = Math.max(firstGrade, lowIndex)
-          const maximum = Math.min(lastGrade, highIndex)
-          if (minimum > maximum) return
-          minThumb.valueAsNumber = minimum
-          maxThumb.valueAsNumber = maximum
+          const [low, high] =
+            sessionStorage.getItem(storageKey)?.split(',') ?? []
+          return parseRange(low, high)
         } catch {
           /* The filter works without browser storage. */
         }
+      }
+      const saveRange = (range?: GradeRange) => {
+        try {
+          if (range) {
+            const labels = range.map((gradeIndex) => grades[gradeIndex])
+            sessionStorage.setItem(storageKey, labels.join(','))
+          } else {
+            sessionStorage.removeItem(storageKey)
+          }
+        } catch {
+          /* Private browsing may disable storage. */
+        }
+      }
+      const gradeLinks = document.querySelectorAll('a[data-grade-link]')
+      const gradeParams = ([minimum, maximum]: GradeRange) => {
+        return new URLSearchParams({
+          min: grades[minimum],
+          max: grades[maximum],
+        })
+      }
+      const syncLinks = (range?: GradeRange) => {
+        const currentUrl = new URL(location.href)
+        const query = range ? gradeParams(range) : new URLSearchParams()
+        for (const bound of ['min', 'max']) {
+          const value = query.get(bound)
+          if (value) {
+            currentUrl.searchParams.set(bound, value)
+          } else if (currentUrl.searchParams.has(bound)) {
+            currentUrl.searchParams.delete(bound)
+          }
+        }
+        // A bookmark for a now-hidden table row would undo the new filter on load.
+        const bookmark = document.getElementById(currentUrl.hash.slice(1))
+        if (bookmark?.matches('tr.hidden')) {
+          currentUrl.hash = 'routes'
+        }
+        if (currentUrl.href !== location.href) {
+          history.replaceState(history.state, '', currentUrl)
+        }
+        for (const link of gradeLinks) {
+          const target = new URL(link.getAttribute('href')!, location.href)
+          target.search = query.toString()
+          link.setAttribute(
+            'href',
+            target.pathname + target.search + target.hash,
+          )
+        }
+      }
+      const restore = () => {
+        const params = new URLSearchParams(location.search)
+        const sharedRange = parseRange(
+          params.get('min') ?? '',
+          params.get('max') ?? '',
+        )
+        if (sharedRange) {
+          saveRange(sharedRange)
+        }
+        const range = sharedRange ?? readSavedRange()
+        // Keep the original bounds when moving between sectors. Only clamp
+        // the displayed handles, and show all routes if there is no overlap.
+        const minimum = Math.max(firstGrade, range?.[0] ?? firstGrade)
+        const maximum = Math.min(lastGrade, range?.[1] ?? lastGrade)
+        minThumb.valueAsNumber = minimum <= maximum ? minimum : firstGrade
+        maxThumb.valueAsNumber = minimum <= maximum ? maximum : lastGrade
+        syncLinks(range)
       }
       const routes = root.querySelectorAll<HTMLElement | SVGElement>(
         '[data-grade-index]',
@@ -191,30 +259,19 @@ const bounds = [
         maxValue.textContent = grades[maximum]
         minThumb.setAttribute('aria-valuetext', grades[minimum])
         maxThumb.setAttribute('aria-valuetext', grades[maximum])
+        // Share the displayed limits, even when the recipient has saved filters.
+        root.dataset.shareGrades = gradeParams([minimum, maximum]).toString()
 
         const filtered =
           minThumb.value !== minThumb.defaultValue ||
           maxThumb.value !== maxThumb.defaultValue
         reset.disabled = !filtered
-        if (save) {
-          try {
-            if (filtered)
-              sessionStorage.setItem(
-                key,
-                [grades[minimum], grades[maximum]].join(','),
-              )
-            else sessionStorage.removeItem(key)
-          } catch {
-            /* Private browsing may disable storage. */
-          }
+        const matches = ([low, high]: GradeRange) => {
+          return low === -1 ? !filtered : high >= minimum && low <= maximum
         }
-        const matches = (low: number, high: number) =>
-          low === -1 ? !filtered : high >= minimum && low <= maximum
         let count = 0
         for (const group of groups) {
-          const matched = group.ranges.filter(([low, high]) =>
-            matches(low, high),
-          ).length
+          const matched = group.ranges.filter(matches).length
           group.count.textContent = String(matched)
           group.element.hidden = !matched
           count += matched
@@ -222,9 +279,11 @@ const bounds = [
         routes.forEach((route) => {
           const grade = Number(route.dataset.gradeIndex)
           const upperGrade = Number(route.dataset.gradeEndIndex ?? grade)
-          const visible = matches(grade, upperGrade)
+          const visible = matches([grade, upperGrade])
           route.classList.toggle('hidden', !visible)
-          if (visible && route instanceof HTMLTableRowElement) count++
+          if (visible && route instanceof HTMLTableRowElement) {
+            count++
+          }
         })
 
         output.value = output.dataset.template!.replace(
@@ -234,13 +293,15 @@ const bounds = [
         empty.hidden = count !== 0
         root
           .querySelectorAll('[data-route-count]')
-          .forEach((el) => (el.textContent = String(count)))
+          .forEach((counter) => (counter.textContent = String(count)))
         root.toggleAttribute('data-filtered', filtered)
 
         // Keep the shared lower segments and link them to the first matching pitch.
         const supportedRoutes = new Map<string, string>()
         for (const [number, route] of mapRoutes) {
-          if (!number || route.classList.contains('hidden')) continue
+          if (!number || route.classList.contains('hidden')) {
+            continue
+          }
           let previousPitch = route.dataset.continuesFrom
           while (previousPitch && !supportedRoutes.has(previousPitch)) {
             supportedRoutes.set(previousPitch, number)
@@ -270,7 +331,14 @@ const bounds = [
               mapRoutes.get(number)?.classList.contains('hidden'),
           )
         }
-        if (save) root.dispatchEvent(new Event('grade-change'))
+        if (save) {
+          const range: GradeRange | undefined = filtered
+            ? [minimum, maximum]
+            : undefined
+          saveRange(range)
+          syncLinks(range)
+          root.dispatchEvent(new Event('grade-change'))
+        }
       }
 
       reset.addEventListener('click', () => {
@@ -289,24 +357,31 @@ const bounds = [
         thumb.addEventListener('input', () => (start = undefined))
         thumb.addEventListener('pointercancel', () => (start = undefined))
         thumb.addEventListener('pointerup', (event) => {
-          if (!start || start.pointerId !== event.pointerId) return
-          const dx = event.clientX - start.clientX
-          const dy = event.clientY - start.clientY
+          if (!start || start.pointerId !== event.pointerId) {
+            return
+          }
+          const horizontalDistance = event.clientX - start.clientX
+          const verticalDistance = event.clientY - start.clientY
           start = undefined
           const step = (thumb.clientWidth - thumb.clientHeight) / steps
           if (
-            Math.abs(dx) < Math.max(8, Math.abs(dy) * 2) ||
-            Math.round(Math.abs(dx) / step) !== 1
-          )
+            Math.abs(horizontalDistance) <
+              Math.max(8, Math.abs(verticalDistance) * 2) ||
+            Math.round(Math.abs(horizontalDistance) / step) !== 1
+          ) {
             return
-          thumb.valueAsNumber += Math.sign(dx)
+          }
+          thumb.valueAsNumber += Math.sign(horizontalDistance)
           thumb.dispatchEvent(new Event('input', { bubbles: true }))
         })
       }
       controls.addEventListener('input', ({ target }) => {
         if (minThumb.valueAsNumber > maxThumb.valueAsNumber) {
-          if (target === minThumb) minThumb.value = maxThumb.value
-          else maxThumb.value = minThumb.value
+          if (target === minThumb) {
+            minThumb.value = maxThumb.value
+          } else {
+            maxThumb.value = minThumb.value
+          }
         }
         update(true)
       })

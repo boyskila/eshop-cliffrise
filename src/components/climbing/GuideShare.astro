@@ -1,0 +1,89 @@
+---
+import { getTranslations } from '@utils/i18'
+
+interface Props {
+  target: 'filters' | 'route'
+}
+
+const { target } = Astro.props
+const { climbingAreasPage: text } = getTranslations(Astro.params)
+const label = target === 'route' ? text.shareRoute : text.shareFilters
+---
+
+<button
+  type="button"
+  data-guide-share={target}
+  data-copied={text.linkCopied}
+  data-copy-prompt={text.copyLink}
+  aria-label={label}
+  title={label}
+  class="relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-neutral-200 [[data-preview]_&]:hidden"
+>
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    class="size-5"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+  >
+    <circle cx="18" cy="5" r="3"></circle>
+    <circle cx="6" cy="12" r="3"></circle>
+    <circle cx="18" cy="19" r="3"></circle>
+    <path d="M8.6 10.5 15.4 6.5M8.6 13.5l6.8 4"></path>
+  </svg>
+  <span
+    role="status"
+    class="pointer-events-none absolute right-full z-10 rounded bg-black px-2 py-1 text-xs whitespace-nowrap text-white empty:hidden"
+  ></span>
+</button>
+
+<script>
+  for (const shareButton of document.querySelectorAll<HTMLButtonElement>(
+    '[data-guide-share]',
+  )) {
+    const copyStatus = shareButton.querySelector('[role="status"]')!
+    const gradeFilter = shareButton.closest<HTMLElement>('[data-grade-filter]')!
+    let copyStatusTimer: number
+
+    shareButton.addEventListener('click', async () => {
+      const selectedRoute =
+        shareButton.dataset.guideShare === 'route'
+          ? gradeFilter.querySelector<SVGAElement>('[data-pinned]')
+          : null
+      const shareUrl = new URL(location.pathname, location.origin)
+      shareUrl.search = gradeFilter.dataset.shareGrades!
+      if (selectedRoute) {
+        shareUrl.hash = selectedRoute.id
+      } else if (gradeFilter.closest('#sectors')) {
+        shareUrl.hash = 'sectors'
+      } else if (location.hash === '#routes') {
+        shareUrl.hash = 'routes'
+      }
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: selectedRoute?.dataset.routeName ?? document.title,
+            url: shareUrl.href,
+          })
+          return
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'AbortError') {
+            return
+          }
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(shareUrl.href)
+        copyStatus.textContent = shareButton.dataset.copied!
+        window.clearTimeout(copyStatusTimer)
+        copyStatusTimer = window.setTimeout(() => {
+          copyStatus.textContent = ''
+        }, 2500)
+      } catch {
+        window.prompt(shareButton.dataset.copyPrompt, shareUrl.href)
+      }
+    })
+  }
+</script>

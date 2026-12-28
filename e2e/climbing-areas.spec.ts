@@ -871,6 +871,8 @@ test.describe('Climbing areas page', () => {
     await expect(preview).toContainText('7b+')
     await expect(preview).toContainText('30 m')
     await expect(preview).toContainText('Bolts 20')
+    const share = preview.getByRole('button', { name: 'Share route' })
+    await expect(share).toBeHidden()
     await expect(route).toHaveAttribute('data-highlighted', '')
     await expect
       .poll(() => routeHit.evaluate((hit) => hit.matches(':hover')))
@@ -879,6 +881,7 @@ test.describe('Climbing areas page', () => {
     expect(await illustration.boundingBox()).toEqual(before)
     await page.mouse.click(point.x, point.y)
     await expect(page).toHaveURL(/#zaslona-map-route-1$/)
+    await expect(share).toBeVisible()
     await expect(page.getByRole('tooltip')).toHaveCount(0)
     await expect(page.locator('[data-map-marker="1"]')).toHaveAttribute(
       'data-highlighted',

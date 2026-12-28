@@ -5,6 +5,7 @@ import type { Translations } from '@types'
 import ClimbingGradeFilter from './ClimbingGradeFilter.astro'
 import ClimbingAreaMap from './ClimbingAreaMap.astro'
 import ClimbingMapZoom from './ClimbingMapZoom.astro'
+import GuideShare from './GuideShare.astro'
 
 interface Props {
   areaId: string
@@ -86,6 +87,7 @@ const showLength = routes.some((route) => route.length !== null)
             class="min-w-0 flex-1 divide-y divide-neutral-200 px-3"
           >
           </div>
+          <GuideShare target="route" />
           <button
             type="button"
             class="size-11 shrink-0 cursor-pointer text-2xl"

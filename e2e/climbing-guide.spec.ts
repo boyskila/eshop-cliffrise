@@ -1,6 +1,120 @@
 import { expect, test } from './fixtures'
 import { setGrade } from './climbing-filter'
 
+test('shares filtered sectors and a pinned route with a fresh tab', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', {
+      value: async ({ url }: ShareData) => {
+        document.body.dataset.shared = url
+      },
+    })
+  })
+  await page.goto('/en/climbing-guide/#sectors')
+  await setGrade(page, 'Minimum', '6a+')
+  await setGrade(page, 'Maximum', '7b+')
+  await page.getByRole('button', { name: 'Share filters' }).click()
+  const filtersUrl = await page.locator('body').getAttribute('data-shared')
+  expect(filtersUrl).toBe(page.url())
+  const gradeParams = new URL(filtersUrl!).searchParams
+  expect(gradeParams.get('min')).toBe('6a+')
+  expect(gradeParams.get('max')).toBe('7b+')
+
+  const friend = await context.newPage()
+  await friend.goto(filtersUrl!)
+  await expect(friend.locator('#sectors')).toBeVisible()
+  await expect(friend.locator('[data-grade-value]')).toHaveText(['6a+', '7b+'])
+  await friend.getByRole('button', { name: 'Reset' }).click()
+  await expect(friend).toHaveURL('/en/climbing-guide/#sectors')
+  await setGrade(friend, 'Maximum', '6b')
+
+  await page.getByRole('link', { name: /^The Shelter/ }).click()
+  await page.locator('#zaslona-route-1 a').click()
+  await page.getByRole('button', { name: 'Share route' }).click()
+  const routeUrl = await page.locator('body').getAttribute('data-shared')
+  expect(routeUrl).toBe(page.url())
+  await friend.goto(routeUrl!)
+  await expect(friend.locator('[data-grade-value]')).toHaveText(['6a+', '7b+'])
+  await expect(friend.locator('#zaslona-map-route-1')).toHaveAttribute(
+    'data-pinned',
+    '',
+  )
+  await expect(friend.locator('#zaslona-route-8')).toBeHidden()
+  await expect(friend.locator('[data-selected-info]')).toContainText('Отряд 13')
+  await friend.getByRole('link', { name: 'View route' }).click()
+  await expect(friend.locator('#zaslona-route-1')).toBeFocused()
+  await setGrade(friend, 'Maximum', '7a')
+  await expect(friend).toHaveURL(/#routes$/)
+  await friend.reload()
+  await expect(friend.locator('[data-grade-value]')).toHaveText(['6a+', '7a'])
+  await expect(friend.locator('#zaslona-route-1')).toBeHidden()
+  await friend.close()
+})
+
+test(
+  'copies a Bulgarian route link without storage or a native share sheet',
+  { tag: '@mobile-smoke' },
+  async ({ page }) => {
+    await page.addInitScript(() => {
+      // Keep other storage available for the test runner's coverage data.
+      for (const method of ['getItem', 'setItem'] as const) {
+        const storageMethod = new Proxy(Storage.prototype[method], {
+          apply: (originalMethod, storage, args) => {
+            if (args[0] === 'cliffrise:grade-range') {
+              throw new DOMException('Storage blocked')
+            }
+            return Reflect.apply(originalMethod, storage, args)
+          },
+        })
+        Object.defineProperty(Storage.prototype, method, {
+          value: storageMethod,
+        })
+      }
+      Object.defineProperty(navigator, 'share', { value: undefined })
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (url: string) => {
+            document.body.dataset.copied = url
+          },
+        },
+      })
+    })
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto('/bg/climbing-guide/?min=7b%2B&max=7b%2B#sectors')
+    await page
+      .locator('#sectors')
+      .getByRole('link', { name: /^Заслона/ })
+      .click()
+    await expect(page.locator('tbody tr:visible')).toHaveCount(2)
+    await page.locator('#zaslona-route-4 a').click()
+    const share = page.getByRole('button', { name: 'Сподели маршрута' })
+    await share.click()
+    await expect(share).toHaveText('Връзката е копирана')
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-copied',
+      page.url(),
+    )
+    await page.reload()
+    await expect(page.locator('#zaslona-map-route-4')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+    await expect(page.locator('tbody tr:visible')).toHaveCount(2)
+  },
+)
+
+test('ignores invalid grade bounds and preserves unrelated URL parameters on reset', async ({
+  page,
+}) => {
+  await page.goto('/en/climbing-guide/?ref=club&min=7b&max=6a#sectors')
+  await expect(page.locator('[data-grade-value]')).toHaveText(['5a+', '8c+'])
+  await setGrade(page, 'Minimum', '6a')
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(page).toHaveURL('/en/climbing-guide/?ref=club#sectors')
+})
+
 test('compares sectors and keeps the grade range when opening a sector', async ({
   page,
 }) => {
