@@ -123,7 +123,7 @@ test(
     ).toBeVisible()
     await sectorSearch.fill('тетевен')
     await expect(results).toHaveCount(1)
-    await expect(results).toHaveAccessibleName('Тетевен клан The Shelter 8b')
+    await expect(results).toHaveAccessibleName('Teteven klan The Shelter 8b')
     await expect(page.getByRole('search').getByRole('status')).toHaveText(
       '1 of 40 routes',
     )
@@ -135,7 +135,7 @@ test(
     )
 
     await page.goto('/en/climbing-guide/#sectors')
-    await search.fill('  тетевен')
+    await search.fill('  TETEVEN')
     await expect(results).toHaveCount(3)
     await expect(page.getByRole('search').getByRole('status')).toHaveText(
       '3 of 129 routes',
@@ -146,7 +146,7 @@ test(
       '',
     )
     await expect(page.locator('[data-selected-info]')).toContainText(
-      'Тетевенски божурчета',
+      'Tetevenski bozhurcheta',
     )
   },
 )
@@ -169,12 +169,18 @@ test('clears empty searches and opens a hidden route by keyboard in Bulgarian', 
   await expect(page.locator('#blue-wheel-map-route-1')).toBeHidden()
   await search.fill('коНАН')
   await expect(page.getByRole('search').getByRole('link')).toHaveCount(3)
+  await search.fill('koNAN')
+  const results = page.getByRole('search').getByRole('link')
+  await expect(results).toHaveCount(3)
+  await expect(results.first()).toHaveAccessibleName('Конан Синьото колело 6a')
   await search.press('Enter')
   await expect(page.locator('#blue-wheel-map-route-1')).toHaveAttribute(
     'data-pinned',
     '',
   )
   await expect(search).toHaveValue('')
+  await expect(page.locator('[data-selected-info]')).toContainText('1. Конан')
+  await expect(page.locator('#blue-wheel-route-1 a')).toHaveText('Конан')
 })
 
 test('shares filtered sectors and a pinned route with a fresh tab', async ({
@@ -218,7 +224,9 @@ test('shares filtered sectors and a pinned route with a fresh tab', async ({
     '',
   )
   await expect(friend.locator('#zaslona-route-8')).toBeHidden()
-  await expect(friend.locator('[data-selected-info]')).toContainText('Отряд 13')
+  await expect(friend.locator('[data-selected-info]')).toContainText(
+    'Otryad 13',
+  )
   await friend.getByRole('link', { name: 'View route' }).click()
   await expect(friend.locator('#zaslona-route-1')).toBeFocused()
   await setGrade(friend, 'Maximum', '7a')
@@ -499,7 +507,7 @@ test.describe('Teteven climbing guide map', () => {
       await page.getByRole('link', { name: 'Routes (40)' }).tap()
       await page.locator('#zaslona-route-1 a').tap()
       await expect(page.locator('[data-selected-info]')).toContainText(
-        'Отряд 13',
+        'Otryad 13',
       )
       await expect
         .poll(() =>

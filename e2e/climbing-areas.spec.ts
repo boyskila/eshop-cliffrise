@@ -180,7 +180,7 @@ test.describe('Climbing areas page', () => {
     await map.locator('[data-map-marker="7"]').hover()
     await expect(
       page.locator('[data-selected-info]').locator('[data-preview-name]'),
-    ).toHaveText(['6. Къкренски дъждобран', '7. Къкренски дъждобран ext.'])
+    ).toHaveText(['6. Kakrenski dazhdobran', '7. Kakrenski dazhdobran ext.'])
     await setGrade(page, 'Maximum', '7b')
     await expect(
       nextAreaPanel.locator('tbody tr:visible td:nth-child(3)'),
@@ -323,7 +323,7 @@ test.describe('Climbing areas page', () => {
     await map.locator('[data-map-marker="1"]').hover()
     await expect(
       page.locator('[data-selected-info]').locator('[data-preview-name]'),
-    ).toHaveText(['1. Конан', '2. Конан ext.', '3. Конан - десен вариант'])
+    ).toHaveText(['1. Konan', '2. Konan ext.', '3. Konan - desen variant'])
 
     await setGrade(page, 'Maximum', '6a')
     await expect(table.locator('tbody tr:visible')).toHaveCount(3)
@@ -332,7 +332,7 @@ test.describe('Climbing areas page', () => {
     await map.locator('[data-map-marker="1"]').hover()
     await expect(
       page.locator('[data-selected-info]').locator('[data-preview-name]'),
-    ).toHaveText(['1. Конан'])
+    ).toHaveText(['1. Konan'])
 
     await map.locator('[data-map-marker="1"]').click()
     await expect(page).toHaveURL(/#blue-wheel-map-route-1$/)
@@ -366,10 +366,10 @@ test.describe('Climbing areas page', () => {
     const branches = [
       {
         number: 21,
-        name: '21. Лудо Младо ext.',
+        name: '21. Ludo Mlado ext.',
         point: { x: 846.29, y: 492.33 },
       },
-      { number: 22, name: '22. Лудо Биле', point: { x: 887.01, y: 461.39 } },
+      { number: 22, name: '22. Ludo Bile', point: { x: 887.01, y: 461.39 } },
     ]
     for (const { number, name, point } of branches) {
       const line = map.locator(`[data-map-route="${number}"]`)
@@ -389,9 +389,9 @@ test.describe('Climbing areas page', () => {
     )
     await sharedStart.hover()
     await expect(names).toHaveText([
-      '20. Лудо Младо',
-      '21. Лудо Младо ext.',
-      '22. Лудо Биле',
+      '20. Ludo Mlado',
+      '21. Ludo Mlado ext.',
+      '22. Ludo Bile',
     ])
 
     const sharedLine = map.locator('[data-map-route="20"]')
@@ -403,9 +403,9 @@ test.describe('Climbing areas page', () => {
     })
     await page.mouse.move(sharedPoint.x, sharedPoint.y)
     await expect(names).toHaveText([
-      '20. Лудо Младо',
-      '21. Лудо Младо ext.',
-      '22. Лудо Биле',
+      '20. Ludo Mlado',
+      '21. Ludo Mlado ext.',
+      '22. Ludo Bile',
     ])
   })
 
@@ -471,14 +471,14 @@ test.describe('Climbing areas page', () => {
     await setGrade(page, 'Minimum', '6b')
     await setGrade(page, 'Maximum', '6b')
     await map.locator('[data-map-marker="28"]').hover()
-    await expect(names).toHaveText(['28. Натурално извисен L1'])
+    await expect(names).toHaveText(['28. Naturalno izvisen L1'])
     await expect(highlights).toHaveCount(1)
     await expect(highlights.first()).toHaveAttribute('href', /#route-28$/)
 
     await setGrade(page, 'Maximum', '8a')
     await setGrade(page, 'Minimum', '8a')
     await map.locator('[data-map-marker="29"]').hover()
-    await expect(names).toHaveText(['29. Натурално извисен L2'])
+    await expect(names).toHaveText(['29. Naturalno izvisen L2'])
     await expect(highlights).toHaveCount(2)
     await expect(highlights.first()).toHaveAttribute('href', /#route-28$/)
     await expect(highlights.last()).toHaveAttribute('href', /#route-29$/)
@@ -529,7 +529,7 @@ test.describe('Climbing areas page', () => {
     const names = page
       .locator('[data-selected-info]')
       .locator('[data-preview-name]')
-    await expect(names).toHaveText(['27. Четпром L3'])
+    await expect(names).toHaveText(['27. Chetprom L3'])
     await expect(
       map.locator('[data-pitch-chain-highlight="25"]:visible use'),
     ).toHaveCount(3)
@@ -856,7 +856,7 @@ test.describe('Climbing areas page', () => {
     page,
   }) => {
     await page.goto('/en/climbing-guide/zaslona/')
-    const route = page.getByRole('link', { name: '1. Отряд 13', exact: true })
+    const route = page.getByRole('link', { name: '1. Otryad 13', exact: true })
     const routeHit = page.locator('[data-route-hit="1"]')
     await route.evaluate((link) =>
       link.closest('[data-climbing-map]')?.scrollIntoView({ block: 'center' }),
@@ -867,7 +867,7 @@ test.describe('Climbing areas page', () => {
     await page.mouse.move(point.x, point.y)
 
     const preview = page.locator('[data-selected-info]')
-    await expect(preview).toContainText('Отряд 13')
+    await expect(preview).toContainText('Otryad 13')
     await expect(preview).toContainText('7b+')
     await expect(preview).toContainText('30 m')
     await expect(preview).toContainText('Bolts 20')
@@ -894,7 +894,7 @@ test.describe('Climbing areas page', () => {
     await page.locator('[data-map-marker="2"]').hover()
     await expect(preview).toContainText('2. He must')
     await page.mouse.move(1, 1)
-    await expect(preview).toContainText('1. Отряд 13')
+    await expect(preview).toContainText('1. Otryad 13')
     await page.getByRole('link', { name: 'View route' }).click()
     await expect(page).toHaveURL(/#zaslona-route-1$/)
     await expect(page.locator('#zaslona-route-1')).toBeFocused()
@@ -910,7 +910,7 @@ test.describe('Climbing areas page', () => {
 
     const route = page.locator('#zaslona-map-route-1')
     await expect(route).not.toBeInViewport()
-    await page.getByRole('link', { name: 'Show Отряд 13 on the map' }).click()
+    await page.getByRole('link', { name: 'Show Otryad 13 on the map' }).click()
     await expect(page).toHaveURL(/#zaslona-map-route-1$/)
     await expect(route).toBeInViewport()
     await expect(route).toBeFocused()
@@ -934,7 +934,7 @@ test.describe('Climbing areas page', () => {
     page,
   }) => {
     await page.goto('/en/climbing-guide/zaslona/')
-    await page.getByRole('link', { name: 'Show Отряд 13 on the map' }).click()
+    await page.getByRole('link', { name: 'Show Otryad 13 on the map' }).click()
     await expect(page.locator('[data-selected-info]')).toBeVisible()
 
     await page.getByRole('link', { name: 'View route' }).focus()
@@ -949,7 +949,7 @@ test.describe('Climbing areas page', () => {
   }) => {
     await page.goto('/en/climbing-guide/zaslona/')
     const routeLink = page.getByRole('link', {
-      name: 'Show Отряд 13 on the map',
+      name: 'Show Otryad 13 on the map',
     })
     const popupPromise = page.context().waitForEvent('page')
 
@@ -996,8 +996,8 @@ test.describe('Climbing areas page', () => {
       })
     await page.mouse.move(upperPoint.x, upperPoint.y)
     await expect(names).toHaveText([
-      '23. Камък, ножица, хартия',
-      '24. Камък, ножица, хартия ext.',
+      '23. Kamak, nozhitsa, hartia',
+      '24. Kamak, nozhitsa, hartia ext.',
     ])
     await expect(grades).toHaveText(['6c+', '7c'])
 
@@ -1157,7 +1157,7 @@ test.describe('Climbing areas page', () => {
       )
       await expect(
         page.locator('[data-selected-info]').locator('[data-preview-name]'),
-      ).toHaveText(['27. Четпром L3'])
+      ).toHaveText(['27. Chetprom L3'])
       await page.getByRole('link', { name: 'View route' }).tap()
       await expect(page.locator('#blue-wheel-route-27')).toBeFocused()
     })
@@ -1220,7 +1220,10 @@ test.describe('Climbing areas page', () => {
     }) => {
       await page.goto('/en/climbing-guide/zaslona/')
       const zoom = page.locator('#zaslona-map-zoom')
-      const route = zoom.getByRole('link', { name: '1. Отряд 13', exact: true })
+      const route = zoom.getByRole('link', {
+        name: '1. Otryad 13',
+        exact: true,
+      })
       // Pan to the leftmost routes before tapping. Native scrolling alone
       // cannot move a transformed SVG beyond its left clipping boundary.
       const viewport = zoom.locator('[data-map-viewport]')
@@ -1234,7 +1237,7 @@ test.describe('Climbing areas page', () => {
 
       await page.touchscreen.tap(point.x, point.y)
       await expect(page.locator('[data-selected-info]')).toContainText(
-        'Отряд 13',
+        'Otryad 13',
       )
       await expect(route).toHaveAttribute('data-highlighted', '')
       await expect(page).not.toHaveURL(/#zaslona-route-1$/)
@@ -1263,7 +1266,7 @@ test.describe('Climbing areas page', () => {
       await expect(route).toHaveAttribute('data-pinned', '')
       await zoom.locator('[data-map-zoom-out]').tap()
       await expect(page.locator('[data-selected-info]')).toContainText(
-        'Отряд 13',
+        'Otryad 13',
       )
       await page.getByRole('button', { name: 'Next', exact: true }).tap()
       await expect(page).toHaveURL(/#zaslona-map-route-2$/)

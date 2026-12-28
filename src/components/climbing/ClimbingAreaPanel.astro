@@ -2,11 +2,13 @@
 import { gradeRange, sectorGrades } from '@data/climbingSectors'
 import type { ImageMetadata } from 'astro'
 import type { Translations } from '@types'
+import { getLang } from '@utils/i18'
 import ClimbingGradeFilter from './ClimbingGradeFilter.astro'
 import ClimbingAreaMap from './ClimbingAreaMap.astro'
 import ClimbingMapZoom from './ClimbingMapZoom.astro'
 import GuideShare from './GuideShare.astro'
 import RouteSearch from './RouteSearch.astro'
+import { getRouteNames } from './routeNames'
 
 interface Props {
   areaId: string
@@ -41,11 +43,15 @@ const {
   routeData,
 } = Astro.props
 const { min, max } = sectorGrades(routeData)
-const routes = routeData.map((route, index) => ({
-  ...route,
-  number: index + 1,
-  ...gradeRange(route.grade),
-}))
+const lang = getLang(Astro.params)
+const routes = routeData.map((route, index) => {
+  return {
+    ...route,
+    name: getRouteNames(route.name, lang).name,
+    number: index + 1,
+    ...gradeRange(route.grade),
+  }
+})
 const showLength = routes.some((route) => route.length !== null)
 ---
 
