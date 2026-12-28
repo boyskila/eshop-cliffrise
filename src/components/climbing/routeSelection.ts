@@ -252,20 +252,29 @@ export function setupRouteSelection(root: HTMLElement) {
       route.focus({ preventScroll: true })
     }
   }
-  root.querySelector('#routes')!.addEventListener('click', (event) => {
+  // Table links and local search results both need to reframe an already pinned route.
+  root.addEventListener('click', (event) => {
     if (
-      !(event instanceof MouseEvent) ||
+      !(event.target instanceof Element) ||
       event.ctrlKey ||
       event.metaKey ||
       event.shiftKey ||
       event.altKey
-    )
+    ) {
       return
-    const link = event.target instanceof Element && event.target.closest('a')
-    if (!link) return
+    }
+    const link = event.target.closest<HTMLAnchorElement>(
+      `a[href^="#${root.dataset.areaDetail}-map-route-"]`,
+    )
+    if (!link) {
+      return
+    }
     event.preventDefault()
-    if (location.hash === link.hash) followHash()
-    else location.hash = link.hash
+    if (location.hash === link.hash) {
+      followHash()
+    } else {
+      location.hash = link.hash
+    }
   })
   window.addEventListener('hashchange', followHash)
   window.addEventListener('load', () => {

@@ -1,6 +1,182 @@
 import { expect, test } from './fixtures'
 import { setGrade } from './climbing-filter'
 
+test(
+  'overlays route results without shifting the guide or sector controls',
+  { tag: '@mobile-smoke' },
+  async ({ page }) => {
+    for (const [path, content] of [
+      ['/en/climbing-guide/', '#guide-map'],
+      ['/en/climbing-guide/blue-wheel/', '[data-grade-controls]'],
+    ]) {
+      await page.goto(path)
+      const search = page.getByRole('searchbox')
+      const results = page.getByRole('search').getByRole('list')
+      const contentTop = () => {
+        return page.locator(content).evaluate((element) => {
+          return element.getBoundingClientRect().top + window.scrollY
+        })
+      }
+      await expect(search).toBeVisible()
+      const initialTop = await contentTop()
+      await search.fill('ext.')
+      await expect(results).toBeVisible()
+      expect(await contentTop()).toBeCloseTo(initialTop, 0)
+      expect(
+        await results.evaluate((list) => list.scrollHeight > list.clientHeight),
+      ).toBe(true)
+
+      await page.getByRole('heading', { level: 1 }).click()
+      await expect(results).toBeHidden()
+      await search.click()
+      await expect(results).toBeVisible()
+      await search.fill('no such route')
+      await expect(
+        page.getByText('No routes found. Try another name.'),
+      ).toBeVisible()
+      expect(await contentTop()).toBeCloseTo(initialTop, 0)
+    }
+  },
+)
+
+test('treats the route dropdown as one Tab stop', async ({ page }) => {
+  await page.goto('/en/climbing-guide/zaslona/')
+  const search = page.getByRole('searchbox')
+  const results = page.getByRole('search').getByRole('link')
+  const nextControl = page.getByRole('button', { name: 'Share filters' })
+  await search.fill('ext.')
+  await search.press('Tab')
+  await expect(results.first()).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(nextControl).toBeFocused()
+  await expect(results).toHaveCount(0)
+
+  await page.keyboard.press('Shift+Tab')
+  await expect(search).toBeFocused()
+  await search.press('Tab')
+  await page.keyboard.press('ArrowDown')
+  await expect(results.nth(1)).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(search).toBeFocused()
+  await search.press('Tab')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Tab')
+  await expect(nextControl).toBeFocused()
+})
+
+test('wraps arrow navigation within the route results and opens with Enter', async ({
+  page,
+}) => {
+  await page.goto('/en/climbing-guide/zaslona/')
+  const search = page.getByRole('searchbox')
+  const results = page.getByRole('search').getByRole('link')
+  await search.fill('Dusty')
+  await search.press('ArrowDown')
+  await expect(results.first()).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(results.last()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(results.first()).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(search).toBeFocused()
+  await search.press('ArrowUp')
+  await expect(results.last()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#zaslona-map-route-21')).toHaveAttribute(
+    'data-pinned',
+    '',
+  )
+  await expect(results).toHaveCount(0)
+})
+
+test(
+  'searches all routes on the overview and only local routes in a sector',
+  { tag: '@mobile-smoke' },
+  async ({ page }) => {
+    await page.goto('/en/climbing-guide/')
+    const search = page.getByRole('searchbox', {
+      name: 'Search all routes by name',
+    })
+    const results = page.getByRole('search').getByRole('link')
+    await search.fill("don't worry")
+    await expect(results).toHaveAccessibleName('Don’t worry Kartelejka 8a?')
+    await search.fill('  DUSTY   bo  ')
+    await expect(results).toHaveCount(2)
+    await expect(results.first()).toHaveAccessibleName(
+      'Dusty boy The Shelter 6c+',
+    )
+    await results.filter({ hasText: 'Dusty boy ext.' }).click()
+    await expect(page).toHaveURL(
+      '/en/climbing-guide/zaslona/#zaslona-map-route-21',
+    )
+    await expect(page.locator('#zaslona-map-route-21')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+
+    const sectorSearch = page.getByRole('searchbox', {
+      name: 'Search routes in this sector',
+    })
+    await sectorSearch.fill("don't worry")
+    await expect(
+      page.getByText('No routes found. Try another name.'),
+    ).toBeVisible()
+    await sectorSearch.fill('тетевен')
+    await expect(results).toHaveCount(1)
+    await expect(results).toHaveAccessibleName('Тетевен клан The Shelter 8b')
+    await expect(page.getByRole('search').getByRole('status')).toHaveText(
+      '1 of 40 routes',
+    )
+    await sectorSearch.press('Escape')
+    await expect(results).toHaveCount(0)
+    await expect(page.locator('#zaslona-map-route-21')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+
+    await page.goto('/en/climbing-guide/#sectors')
+    await search.fill('  тетевен')
+    await expect(results).toHaveCount(3)
+    await expect(page.getByRole('search').getByRole('status')).toHaveText(
+      '3 of 129 routes',
+    )
+    await results.filter({ hasText: 'The Waterfall' }).click()
+    await expect(page.locator('#the-waterfall-map-route-10')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+    await expect(page.locator('[data-selected-info]')).toContainText(
+      'Тетевенски божурчета',
+    )
+  },
+)
+
+test('clears empty searches and opens a hidden route by keyboard in Bulgarian', async ({
+  page,
+}) => {
+  await page.goto('/bg/climbing-guide/blue-wheel/?min=7b&max=8a')
+  const search = page.getByRole('searchbox', {
+    name: 'Търси маршрут в този сектор',
+  })
+  const noMatches = page.getByText(
+    'Няма намерени маршрути. Опитай с друго име.',
+  )
+  await search.fill('Отряд 13')
+  await expect(noMatches).toBeVisible()
+  await search.fill('   ')
+  await expect(noMatches).toBeHidden()
+  await expect(page.getByRole('search').getByRole('link')).toHaveCount(0)
+  await expect(page.locator('#blue-wheel-map-route-1')).toBeHidden()
+  await search.fill('коНАН')
+  await expect(page.getByRole('search').getByRole('link')).toHaveCount(3)
+  await search.press('Enter')
+  await expect(page.locator('#blue-wheel-map-route-1')).toHaveAttribute(
+    'data-pinned',
+    '',
+  )
+  await expect(search).toHaveValue('')
+})
+
 test('shares filtered sectors and a pinned route with a fresh tab', async ({
   page,
   context,
