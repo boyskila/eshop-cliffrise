@@ -46,6 +46,7 @@ const initialZoom = sector.id === 'zaslona' ? sector.initialZoom : undefined
 >
   <section class="mx-auto max-w-[1296px] px-5 pt-6 md:px-10 xl:px-5 lg:pt-9">
     <a
+      data-grade-link
       href={getRelativeLocaleUrl(lang, 'climbing-guide')}
       class="inline-block py-2 text-sm underline underline-offset-4"
       >← {climbingAreasPage.title}</a
@@ -76,6 +77,7 @@ const initialZoom = sector.id === 'zaslona' ? sector.initialZoom : undefined
           {
             climbingSectors.map(({ id, routeData }) => (
               <a
+                data-grade-link
                 href={getRelativeLocaleUrl(lang, `climbing-guide/${id}`)}
                 aria-current={id === sector.id ? 'page' : undefined}
                 class="flex min-h-11 items-center justify-between px-3 text-sm hover:bg-neutral-100 aria-[current=page]:bg-black aria-[current=page]:text-white"
