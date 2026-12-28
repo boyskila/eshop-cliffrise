@@ -1,8 +1,16 @@
 # Testing backlog
 
-Use one prompt at a time with the shared instructions below. Start with **1**
-for the checkout email bug. For work that improves browser test reliability,
-start with **6**, then **8** and **9**. The numbers are new and refer to this file.
+Four items remain in suggested priority order. Keep the original numbers when
+referring to tasks. Use one prompt at a time with the shared instructions.
+
+| Priority | Task                                                                          | Status                 | Next step                                           |
+| -------- | ----------------------------------------------------------------------------- | ---------------------- | --------------------------------------------------- |
+| Medium   | [7. Solid components](#7-fill-gaps-in-solid-component-tests)                  | Partial                | Restore checkout initialization and cleanup tests.  |
+| Medium   | [12. CI checks](#12-improve-ci-checks-and-feedback)                           | Partial                | Verify production builds and retain failure traces. |
+| Medium   | [11. Browser coverage](#11-verify-browser-coverage-completeness)              | Partial                | Detect lost coverage and verify source maps.        |
+| Low      | [8. Provider isolation](#8-make-playwright-independent-of-external-providers) | Verification remaining | Check production isolation and outbound requests.   |
+
+[Implemented items](#implemented-items) include 1–6, 9 and 10.
 
 ## Shared instructions
 
@@ -21,202 +29,153 @@ start with **6**, then **8** and **9**. The numbers are new and refer to this fi
 - Report changed files, results, assumptions and remaining risks. Preserve other
   work in the checkout. Do not commit or push unless explicitly requested.
 
-## What already exists
+## Verification
 
-At `be6d5db`, 38 unit and 170 integration tests passed. The last local combined
-report measured **89.96%** (1,021 of 1,135 lines). That run used temporary Stripe
-fixtures for browser tests. Recheck with fresh reports before changing thresholds.
-
-- Vitest already has Node, jsdom and server integration projects. Playwright
-  uses shared hydration and action helpers in `e2e/fixtures.ts`.
-- Tests cover signed Stripe webhooks, cart sessions, checkout, shipping rates,
-  contact forms, product mapping, localized SEO and middleware. Some webhook
-  tests deliberately record undesirable behavior. See prompts 2 and 5.
-- CI already checks **85% combined line coverage**, writes a job summary and
-  uploads coverage and Playwright reports. Keep that check in place.
+CI requires **85% combined line coverage**. Keep the gate, job summary and
+report uploads. Use fresh reports from the same revision before proposing any
+threshold change. See [README](README.md) for browser and Redis prerequisites.
 
 | Purpose                                       | Current command                                                                                      |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Focused unit tests                            | `npm run test:unit -- StripeCheckout`                                                                |
+| Focused unit tests                            | `npm run test:unit -- Price`                                                                         |
 | Focused integration tests                     | `npm run test:integration -- cartCheckout stripeWebhook`                                             |
 | Browser tests                                 | `npm test -- --retries=0`                                                                            |
 | Individual coverage reports                   | `npm run test:unit:coverage`, `npm run test:integration:coverage`, `npm run test:coverage` (browser) |
 | Fresh combined run                            | `npm run test:coverage:combined`                                                                     |
 | Check existing reports from the same revision | `npm run coverage:check`                                                                             |
 
-## Correctness and delivery
-
-### 1. Preserve the checkout language in confirmation emails
-
-`prepareCheckout` in `src/services/checkout.ts` sets Stripe's `locale`, while
-`src/pages/api/webhooks/stripe.ts` reads `metadata.lang`. Webhook fixtures can
-hide the mismatch by supplying that field themselves.
-
-- Capture the real session creation payload from mocked Stripe. Pass its metadata
-  and locale through the signed webhook test, including the mocked retrieval.
-  Reproduce the English checkout receiving the wrong language.
-- Write the selected language to metadata. Resolve one validated language for
-  both the subject and template. For older sessions, prefer supported metadata,
-  then a supported session locale, then `DEFAULT_LANG` via `src/utils/i18.ts`.
-- Verify English and Bulgarian subjects, translated text and formatted amounts.
-  Include missing, conflicting and unsupported values. Preserve shipping,
-  discounts, product descriptions and localized return URLs.
-
-### 2. Confirm orders only when payment is settled
-
-Extend `tests/integration/stripeWebhook.test.ts` and `cartCheckout.test.ts`.
-The webhook currently confirms unpaid completed sessions. The checkout service
-also treats `status === 'complete'` as sufficient to clear the cart.
-
-- Test paid, pending, delayed success, delayed failure and expired sessions.
-  Define the expected behavior for legitimate zero-total orders with
-  `no_payment_required`. Use realistic session fixtures throughout.
-- Handle delayed success and ensure a pending or failed payment cannot send a
-  confirmation or show a paid success state. Check cart and saved confirmation
-  state on return and refresh. Preserve signature verification.
-- Replace the test documenting premature confirmation with a regression test.
-  Keep duplicate delivery and provider retries as a separate task in prompt 5.
-
-### 3. Enforce product availability in cart actions
-
-Compare `src/actions/cart.ts` with the product page and `KindSelector.astro`.
-The UI disables unavailable choices, but the action can accept unknown kinds
-and increment an existing item before looking up the product.
-
-- Extend `tests/integration/cartCheckout.test.ts` for missing required kinds,
-  unknown kinds, kinds on products without variants, products marked
-  `outOfStock` and variants with `inStock: false`.
-- Check a repeated add and a quantity increase after availability changes.
-  Reject invalid purchases without modifying the shopper's session. Preserve
-  valid variant merging, quantity reductions and removal of unavailable items.
-- Verify that the UI handles rejected actions without a false success message.
-
-### 4. Restrict the fake inbox to test mode
-
-Inspect `src/pages/api/test/sent-emails.ts` and `delete-emails.ts`. Both handlers
-currently access the fake inbox without checking the mode.
-
-- Test both routes with test mode on and off. Outside test mode, return 404
-  without reading or clearing the inbox. Verify the existing test-mode workflow.
-- Exercise the non-test branch using a controlled module mock or local build.
-  Check that production email selection and signed webhook verification still work.
-
-### 5. Design reliable confirmation delivery
-
-The signed webhook tests currently demonstrate duplicate sends and HTTP 200
-after provider failure. Review the existing email service and persistence options.
-
-- Propose a durable retry strategy keyed by Checkout Session ID across completed
-  and delayed-success events. Specify when Stripe is acknowledged, how concurrent
-  deliveries are handled and how to recover after a crash or provider timeout.
-- Identify any storage, retention or deployment decisions before adding
-  infrastructure. Document what happens if sending succeeds but recording
-  success fails.
-- When implementing the chosen design, test duplicate and simultaneous events,
-  persistence failures, retry after provider failure and replay after success.
-  Update the current behavior tests and the risk notes in README together.
-
-## Remaining test gaps
-
-### 6. Cover Speedy office search, map data and caching
-
-Add Vitest integration tests for `src/actions/searchOffices.ts`,
-`src/services/speedyOffices.ts` and `src/pages/api/offices.ts`. These had no
-line coverage in the last combined report.
-
-- Mock fetch and control time. Test query bounds, English and Bulgarian name
-  and address fallbacks, missing fields, office types and coordinates including zero.
-- Verify the one-hour cache, expiry, request count, JSON response and cache
-  headers. Isolate cache state between tests.
-- Compare non-OK responses, invalid JSON and network failures with and without
-  cached data. Document the intended fallback before changing cache behavior.
+## Remaining work
 
 ### 7. Fill gaps in Solid component tests
 
-Pick one component group per pass. Use the existing jsdom project, controlled
-promises and fake timers. Reset shared signals, listeners and timers between tests.
+Cart restoration, notifications, variant selection, quantity controls and the
+founder gallery have browser coverage. [Price tests](tests/unit/Price.test.tsx)
+cover zero and fractional EUR amounts in both languages. `BuyNowButton` has no
+storefront caller.
 
-- **StripeCheckout** — cover rejected embedded checkout creation and unmount
-  during each pending async step. Verify late instances never mount, are
-  destroyed once and that retry links use the selected language.
-- **Cart and notifications** — cover successful and empty restoration, keeping
-  existing state on failure, quantity and total updates, opening and closing,
-  and independent expiry of staggered notifications.
-- **AddToCartButton and QuantityControls** — exercise variant selection, disabled
-  and pending states, failures, recovery and the minimum quantity of one.
-- **Price and founder carousel** — cover zero and EUR-only prices in both
-  languages. Exercise the founder carousel on a real page, including navigation
-  and accessible image descriptions. Verify actual usage before adding tests
-  for `BuyNowButton`, which currently has no storefront caller.
+- Restore or adapt `tests/unit/StripeCheckout.test.tsx`, removed in `946d3e0`.
+  Inspect the previous suite with
+  `git show 946d3e0^:tests/unit/StripeCheckout.test.tsx` and compare it with
+  [the current component](src/components/checkout/StripeCheckout.tsx).
+- Use jsdom and controlled promises to cover failed Stripe loading, rejected
+  checkout creation and unmount during each pending step. Verify late instances
+  never mount, each instance is destroyed exactly once and a late failure cannot
+  affect a replacement checkout.
+- Verify English and Bulgarian retry links. Clean up between cases and run
+  `npm run test:unit -- StripeCheckout` once the suite is restored.
 
-## Browser tests and CI
+### 12. Improve CI checks and feedback
 
-### 8. Make Playwright independent of external providers
+[CI](.github/workflows/playwright.yml) runs lint, type checking, Vitest and
+Playwright independently. It uses Redis and dummy provider values for browser
+tests and merges coverage artifacts from the same workflow run.
 
-Use the office fixtures from prompt 6. Inspect `astro.config.js`, the Stripe and
-Speedy services, `src/services/checkout.ts` and the browser checkout component.
-
-- Supply deterministic test-only shipping rates during prerender **and** preview,
-  checkout creation and retrieval, embedded payment behavior, office search and
-  map data. Keep the free shipping threshold consistent with the storefront tests.
-- Verify test doubles cannot activate in production. Preserve the existing
-  fake email service, local Redis sessions and Turnstile stubs. Keep real
-  sandbox tests opt-in.
-- Run a fresh test build and Chromium suite with dummy provider values and
-  external provider access blocked. Check for unexpected outbound requests
-  and document the local prerequisites.
-
-### 9. Exercise the full checkout through the UI
-
-After prompt 8, extend `e2e/checkout/`. Existing shipping tests dispatch an
-`office-selected` event directly. Keep those focused checks.
-
-- Add a journey from product selection through cart, actual office search and
-  selection, shipping fee, embedded payment, confirmation and empty cart on
-  refresh. Use the shared readiness helpers and assert the session redirect.
-- Cover unavailable offices and unsuccessful payment. Verify the cart is
-  recoverable and no false confirmation is shown. Repeat with retries disabled.
-
-### 10. Isolate Playwright workers before enabling parallel runs
-
-After prompts 4 and 8, replace global inbox clearing with test-scoped email
-state. Prove concurrent tests cannot read or remove each other's messages.
-Verify cart and checkout session isolation as well.
-
-- Separate request-only webhook tests from the automatic page fixture in
-  `e2e/fixtures.ts`. Verify they run without starting a browser.
-- Compare repeated single-worker and multi-worker runs with retries disabled.
-  Report timing and failures before changing defaults. Add a small mobile
-  Chromium and WebKit smoke set for critical journeys once stable.
+- Restore a separate production build check. The current build uses
+  `--mode test`. Keep test providers out of the production build and identify
+  any required catalog or shipping configuration. Protect genuine credentials
+  with GitHub secrets and keep them out of logs and artifacts.
+- Retain traces from failed browser runs, including failures with retries
+  disabled. [Playwright](playwright.config.ts) currently traces only the first
+  retry. Verify that traces are available in the uploaded report.
+- Verify failure handling for builds, tests and missing or invalid coverage
+  inputs. Keep branch, function and statement results separate per suite.
+  Update the README description of the workflow and its triggers.
 
 ### 11. Verify browser coverage completeness
 
-Review `astro.config.js`, `e2e/fixtures.ts`, `playwright.config.ts` and
-`scripts/combined-coverage.ts`. The last browser LCOV included
-`ProductsCarousel.tsx` but omitted `FounderImageCarousel.tsx`.
+The [founder gallery test](e2e/about-section.spec.ts) now exercises the
+carousel. A previous browser LCOV report omitted `FounderImageCarousel.tsx`.
+The [collector](e2e/fixtures.ts) can silently skip a closed page or missing
+coverage. The [merger](scripts/combined-coverage.ts) validates LCOV records
+but cannot detect every missing page or module.
 
-- Distinguish an unvisited page from lost coverage. Compare the instrumented
-  client build with LCOV and check source maps against original TS and TSX.
+- Compare a fresh instrumented client build with browser LCOV. Check both
+  `FounderImageCarousel.tsx` and `ProductsCarousel.tsx`, verify source maps
+  against original TS and TSX, and distinguish unvisited code from lost data.
   Account for eligible unexecuted modules and document Astro script limitations.
 - Test navigation, reload, multiple pages, early close, retries and workers.
   Detect partial collection as well as empty reports. Confirm ordinary builds
   and browser runs stay free of instrumentation.
-- Preserve the combined union of source lines and the existing commands. If
+- Preserve the union of executable source lines and the existing commands. If
   moving browser reports from `coverage/` to `coverage/e2e/`, update the merger,
   scripts, tests, CI and README together. Report before and after results.
 
-### 12. Improve CI checks and feedback
+### 8. Make Playwright independent of external providers
 
-Extend `.github/workflows/playwright.yml`. Add `npm run lint` and
-`npm run typecheck`. Preserve the production build, Redis for browser tests,
-reports and the combined coverage check.
+[Playwright](playwright.config.ts) supplies dummy credentials and local
+[Stripe and Speedy fixtures](e2e/providers/). Browser requests to external
+origins are blocked by [the shared fixture](e2e/fixtures.ts). The Speedy
+preview stub forwards unrelated requests to the original Node fetch.
 
-- Use dummy provider values where prompt 8 supplies test doubles. Review
-  existing `vars` references and use GitHub secrets for genuine credentials.
-  Keep sensitive values out of logs and artifacts.
-- Run independent jobs concurrently where useful. Install only the browsers
-  each job needs. If splitting coverage jobs, merge reports from the same
-  revision and fail on missing inputs. Retain failure traces.
-- Keep V8 and Istanbul branch, function and statement results per suite.
-  Never average percentages. Verify the workflow and local commands, including
-  failure cases, before proposing any additional thresholds.
+- Verify that production builds exclude test provider aliases, simulated
+  payment controls and the test payment route, even with `PLAYWRIGHT_TEST=true`.
+- Run a fresh test build and Chromium suite with external provider access
+  blocked. Detect unexpected outbound requests from prerender, preview and
+  browser processes. Report any remaining dependencies.
+- Preserve deterministic shipping rates and the free shipping threshold,
+  office search and map data, embedded checkout, fake email, local Redis
+  sessions and Turnstile stubs. Keep real sandbox tests opt-in.
+
+## Implemented items
+
+### 1. Preserve the checkout language in confirmation emails
+
+The [webhook](src/pages/api/webhooks/stripe.ts) uses one language for the
+subject and template. It prefers supported checkout metadata, then the
+session locale, then the default language. [Signed webhook tests](tests/integration/stripeWebhook.test.ts)
+use the checkout creation payload and cover legacy sessions, conflicting
+values, translated text, amounts and localized return URLs.
+
+### 2. Confirm orders only when payment is settled
+
+[Checkout](src/services/checkout.ts) and the [webhook](src/pages/api/webhooks/stripe.ts)
+require a completed session with paid status or a zero total with
+`no_payment_required`. Tests cover pending payments, delayed success and failure,
+expiry, signature verification, cart preservation and confirmation on refresh.
+
+### 3. Enforce product availability in cart actions
+
+Implemented in `799c61b`. [Cart actions](src/actions/cart.ts) validate products and required variants
+before adds and quantity increases. [Integration tests](tests/integration/cartCheckout.test.ts)
+cover stock changes, localized variants, merging, reductions and removal.
+[Browser tests](e2e/products/kind-selector.spec.ts) verify that a rejected add
+preserves the selection and quantity without showing a success notification.
+
+### 4. Restrict the fake inbox to test mode
+
+Both inbox routes return 404 outside test mode. [Route tests](tests/integration/testEmails.test.ts)
+verify that stored messages survive rejected requests. [Webhook tests](tests/integration/stripeWebhook.test.ts)
+exercise signature verification and production email selection with mocked
+provider calls.
+
+### 5. Retry order confirmations through Stripe
+
+[Signed webhook tests](tests/integration/stripeWebhook.test.ts) verify HTTP 503
+for failed Checkout Session retrieval, temporary or unknown email failures
+and missing or invalid email IDs. Resend acceptance and permanent rejections
+return HTTP 200. [Resend SDK tests](tests/integration/resendEmailService.test.ts)
+cover malformed responses and conflicting status codes. Stripe handles retries.
+Duplicate confirmations remain an accepted risk.
+
+### 6. Cover Speedy office search, map data and caching
+
+[Integration tests](tests/integration/speedyOffices.test.ts) cover search bounds,
+localization, missing fields, coordinates, cache expiry, response headers and
+provider failures with and without cached data. The [README](README.md)
+distinguishes current behavior from the proposed fallback on refresh failure.
+
+### 9. Exercise the full checkout through the UI
+
+[Checkout journeys](e2e/checkout/checkout-journey.spec.ts) exercise product
+selection, cart, office search, shipping fees, session redirect, embedded
+payment, confirmation and an empty cart after refresh. They also cover missing
+offices and recovery after a failed payment.
+
+### 10. Isolate Playwright workers before enabling parallel runs
+
+[Per-attempt inboxes](e2e/email-fixtures.ts) and separate browser contexts
+isolate concurrent shoppers. Tests cover [inbox isolation](e2e/contactForm/inbox-isolation.spec.ts)
+and [checkout isolation](e2e/checkout/session-isolation.spec.ts). Webhook tests
+use a request-only fixture. Playwright runs two workers and includes mobile
+Chromium and WebKit smoke tests. See [README](README.md) for repeatable
+worker comparisons with retries disabled.

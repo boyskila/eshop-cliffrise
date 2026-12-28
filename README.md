@@ -140,9 +140,25 @@ the webhook uses the Stripe session locale when it is `en` or `bg`, then
 falls back to Bulgarian. Run `npm run test:integration -- stripeWebhook` to
 check current and legacy sessions with signed requests.
 
-Repeated webhook deliveries can still send duplicate confirmations. Email
-failures are logged and acknowledged with HTTP 200. Reliable delivery requires
-one retryable confirmation job per Checkout Session before acknowledgment.
+The webhook returns HTTP 503 when it cannot retrieve the Checkout Session or
+when Resend reports a temporary or unknown failure. A response without an
+error must include a non-blank email ID to confirm acceptance. Otherwise the
+webhook returns HTTP 503 so Stripe can redeliver the event. Resend acceptance
+and permanent rejections both return HTTP 200. Acceptance does not guarantee
+delivery. Check Resend's delivery history for bounces and suppressions.
+
+The adapter checks the numeric `statusCode` first. It retries 408, 409, 425,
+429 (including quota limits) and server errors. Other 4xx responses are
+permanent. Without a numeric status, only the [Resend error names](https://resend.com/docs/api-reference/errors)
+listed in `permanentErrors` stop retries. This is the store's retry policy.
+For JSON errors, Resend SDK 6.12.3 exposes the body's `statusCode` without
+the original HTTP status. A missing or conflicting value can therefore
+change the retry decision. Run `npm run test:integration -- resendEmailService`
+when upgrading the SDK to check this behavior against simulated HTTP responses.
+
+Check the webhook logs for `email_permanent` errors that need attention.
+Repeated deliveries can send duplicate confirmations, including when Resend
+accepts an email but its response times out.
 
 Run `npm run test:integration -- contactForm` to check form validation,
 HTML escaping, email recipients and delivery failures. These tests pass

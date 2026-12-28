@@ -77,10 +77,9 @@ export type Translations = typeof en
 
 export type EmailData = CreateEmailOptions
 
-export type EmailResult = {
-  success: boolean
-  error?: string
-}
+export type EmailResult =
+  | { success: true }
+  | { success: false; error: string; retryable: boolean }
 
 export type EmailService = {
   send(data: EmailData): Promise<EmailResult>
