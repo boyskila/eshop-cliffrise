@@ -2,6 +2,7 @@
 import { getRelativeLocaleUrl } from 'astro:i18n'
 import { climbingSectors } from '@data/climbingSectors'
 import { getLang, getTranslations } from '@utils/i18'
+import { getRouteNames } from './routeNames'
 
 const lang = getLang(Astro.params)
 const { climbingAreasPage: text } = getTranslations(Astro.params)
@@ -16,7 +17,9 @@ const sectors = climbingSectors
     return {
       name: text.areas[id].name,
       href: `${path}#${id}-map-route-`,
-      routes: routeData.map(({ name, grade }) => ({ name, grade })),
+      routes: routeData.map(({ name, grade }) => {
+        return { ...getRouteNames(name, lang), grade }
+      }),
     }
   })
 const total = sectors.reduce((count, sector) => count + sector.routes.length, 0)
@@ -86,7 +89,7 @@ const total = sectors.reduce((count, sector) => count + sector.routes.length, 0)
   type Sector = {
     name: string
     href: string
-    routes: { name: string; grade: string }[]
+    routes: { name: string; alternateName?: string; grade: string }[]
   }
 
   const search = document.querySelector<HTMLElement>('[data-route-search]')!
@@ -110,8 +113,11 @@ const total = sectors.reduce((count, sector) => count + sector.routes.length, 0)
     }
 
     for (const sector of sectors) {
-      sector.routes.forEach(({ name, grade }, index) => {
-        if (!normalize(name).includes(query)) {
+      sector.routes.forEach(({ name, alternateName, grade }, index) => {
+        if (
+          !normalize(name).includes(query) &&
+          !normalize(alternateName ?? '').includes(query)
+        ) {
           return
         }
         const item = template.content.cloneNode(true) as DocumentFragment
