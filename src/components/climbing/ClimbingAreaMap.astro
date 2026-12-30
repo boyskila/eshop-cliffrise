@@ -208,6 +208,10 @@ for (const { number, earlier } of routePaths) {
     --route-color: #111;
     --route-width: 7;
     filter: drop-shadow(0 0 2px white);
+
+    @media (forced-colors: none) {
+      outline: none;
+    }
   }
 
   [data-route-overlay]:has([data-highlighted])

@@ -390,11 +390,17 @@ const { id, text, horizontal = false, initialZoom } = Astro.props
               )
                 return
               const line = selected.getBoundingClientRect()
+              const centerScroll =
+                line.top +
+                line.height / 2 -
+                (window.innerHeight - availableHeight / 2)
+              // Keep the sticky toolbar in place so Close cannot slide under Next.
+              const toolbarScroll =
+                viewer.getBoundingClientRect().top - header - toolbarHeight
               window.scrollBy({
-                top:
-                  line.top +
-                  line.height / 2 -
-                  (window.innerHeight - availableHeight / 2),
+                top: toolbarHeight
+                  ? Math.max(centerScroll, toolbarScroll)
+                  : centerScroll,
                 behavior: 'instant',
               })
             })
