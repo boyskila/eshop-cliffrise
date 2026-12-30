@@ -105,6 +105,11 @@ export function setupRouteSelection(root: HTMLElement) {
     return [base, ...extensions].filter(visible)
   }
 
+  const highlight = (route: Route) => {
+    route.setAttribute('data-highlighted', '')
+    markers.get(route.dataset.mapRoute)?.setAttribute('data-highlighted', '')
+  }
+
   const show = (route?: Route) => {
     const current = route ?? pinned
     const preview = !!current && current !== pinned
@@ -122,10 +127,11 @@ export function setupRouteSelection(root: HTMLElement) {
     info.toggleAttribute('data-preview', preview)
     if (!current) return
 
-    const number = current.dataset.mapRoute
-    current.setAttribute('data-highlighted', '')
+    highlight(current)
+    if (preview && pinned) {
+      highlight(pinned)
+    }
     current.setAttribute('aria-describedby', details.id)
-    markers.get(number)?.setAttribute('data-highlighted', '')
     if (preview && current.dataset.pitchChain) {
       map
         .querySelector(

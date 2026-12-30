@@ -82,11 +82,16 @@ test('wraps arrow navigation within the route results and opens with Enter', asy
   await search.press('ArrowUp')
   await expect(results.last()).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.locator('#zaslona-map-route-21')).toHaveAttribute(
-    'data-pinned',
-    '',
-  )
+  const selectedRoute = page.locator('#zaslona-map-route-21')
+  await expect(selectedRoute).toHaveAttribute('data-pinned', '')
+  await expect(selectedRoute).toBeFocused()
+  await expect(selectedRoute).toHaveCSS('--route-width', '7')
+  await expect(selectedRoute).toHaveCSS('outline-style', 'none')
   await expect(results).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  const nextRoute = page.locator('#zaslona-map-route-22')
+  await expect(nextRoute).toBeFocused()
+  await expect(nextRoute).not.toHaveCSS('outline-style', 'none')
 })
 
 test(
@@ -114,10 +119,9 @@ test(
     await expect(page).toHaveURL(
       '/en/climbing-guide/zaslona/#zaslona-map-route-21',
     )
-    await expect(page.locator('#zaslona-map-route-21')).toHaveAttribute(
-      'data-pinned',
-      '',
-    )
+    const selectedRoute = page.locator('#zaslona-map-route-21')
+    await expect(selectedRoute).toHaveAttribute('data-pinned', '')
+    await expect(selectedRoute).toHaveCSS('outline-style', 'none')
 
     const sectorSearch = page.getByRole('searchbox', {
       name: 'Search routes in this sector',
@@ -135,10 +139,7 @@ test(
     )
     await sectorSearch.press('Escape')
     await expect(results).toHaveCount(0)
-    await expect(page.locator('#zaslona-map-route-21')).toHaveAttribute(
-      'data-pinned',
-      '',
-    )
+    await expect(selectedRoute).toHaveAttribute('data-pinned', '')
 
     await page.goto('/en/climbing-guide/#sectors')
     await search.fill('  TETEVEN')
