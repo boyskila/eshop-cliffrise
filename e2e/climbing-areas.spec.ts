@@ -135,6 +135,34 @@ test.describe('Climbing areas page', () => {
     await expect(route).toHaveAttribute('data-pinned', '')
   })
 
+  for (const sector of ['zaslona', 'blue-wheel']) {
+    test(`keeps Next in place and the last route open in ${sector}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 810, height: 1080 })
+      await page.goto(`/en/climbing-guide/${sector}/#${sector}-map-route-39`)
+      const panel = page.locator('[data-selected-info]')
+      const next = panel.getByRole('button', { name: 'Next' })
+      const pinned = page.locator('[data-pinned]')
+      await expect(pinned).toHaveAttribute('data-map-route', '39')
+      await next.hover()
+      const box = await next.boundingBox()
+      if (!box) throw new Error('Next button is not visible')
+      const clickSameSpot = () =>
+        page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await clickSameSpot()
+      await expect(next).toBeDisabled()
+      await next.hover()
+      await clickSameSpot()
+      await expect(panel).toBeVisible()
+      await expect(pinned).toHaveAttribute('data-map-route', '40')
+      expect((await next.boundingBox())?.y).toBeCloseTo(box.y, 0)
+      await panel.getByRole('button', { name: 'Previous' }).click()
+      await expect(pinned).toHaveAttribute('data-map-route', '39')
+      await expect(next).toBeEnabled()
+    })
+  }
+
   test('shows and filters the interactive Roofs topo', async ({ page }) => {
     await page.goto('/en/climbing-guide/zaslona/')
 
@@ -198,6 +226,14 @@ test.describe('Climbing areas page', () => {
       'data-pinned',
       '',
     )
+    await page.locator('[data-next-route]').click()
+    await expect(page.locator('#the-roofs-map-route-12')).toHaveAttribute(
+      'data-pinned',
+      '',
+    )
+    await expect(page.locator('[data-next-route]')).toBeDisabled()
+    await page.locator('[data-previous-route]').click()
+    await expect(page.locator('[data-next-route]')).toBeEnabled()
     await page.locator('[data-previous-route]').click()
     await expect(page.locator('#the-roofs-map-route-4')).toHaveAttribute(
       'data-pinned',
@@ -883,18 +919,23 @@ test.describe('Climbing areas page', () => {
     await expect(page).toHaveURL(/#zaslona-map-route-1$/)
     await expect(share).toBeVisible()
     await expect(page.getByRole('tooltip')).toHaveCount(0)
-    await expect(page.locator('[data-map-marker="1"]')).toHaveAttribute(
-      'data-highlighted',
-      '',
-    )
-    await expect(page.locator('[data-map-route="2"]')).toHaveCSS(
+    const pinnedMarker = page.locator('[data-map-marker="1"]')
+    const otherRoute = page.locator('[data-map-route="2"]')
+    await expect(pinnedMarker).toHaveAttribute('data-highlighted', '')
+    await expect(otherRoute).toHaveCSS('opacity', '0.3')
+    await page.locator('[data-map-marker="2"]').hover()
+    await expect(preview).toContainText('2. He must')
+    await expect(route).toHaveCSS('opacity', '1')
+    await expect(route).toHaveCSS('--route-width', '7')
+    await expect(pinnedMarker).toHaveCSS('opacity', '1')
+    await expect(otherRoute).toHaveCSS('--route-width', '5')
+    await expect(page.locator('[data-map-route="3"]')).toHaveCSS(
       'opacity',
       '0.3',
     )
-    await page.locator('[data-map-marker="2"]').hover()
-    await expect(preview).toContainText('2. He must')
     await page.mouse.move(1, 1)
     await expect(preview).toContainText('1. Otryad 13')
+    await expect(otherRoute).toHaveCSS('opacity', '0.3')
     await page.getByRole('link', { name: 'View route' }).click()
     await expect(page).toHaveURL(/#zaslona-route-1$/)
     await expect(page.locator('#zaslona-route-1')).toBeFocused()
