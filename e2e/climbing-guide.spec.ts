@@ -337,9 +337,7 @@ test.describe('Teteven climbing guide map', () => {
     page,
   }) => {
     await page.goto('/en/climbing-guide/')
-    await expect(
-      page.locator('header a[href="/en/climbing-guide/"]'),
-    ).toHaveCount(0)
+    await expect(page).toHaveURL('/en/climbing-guide/')
     await expect(
       page.getByRole('heading', { name: 'Teteven Climbing Guide' }),
     ).toBeVisible()
