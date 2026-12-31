@@ -8,10 +8,11 @@ import CartButton from './CartButton'
 
 const lang = getLang(Astro.params)
 const { header } = getTranslations(Astro.params)
-const { products, ourCause, tetevenClimb, aboutUs, contact } = header
+const { products, climbingGuide, ourCause, tetevenClimb, aboutUs, contact } =
+  header
 const menuItems = [
   { href: getRelativeLocaleUrl(lang, 'products'), title: products },
-  // { href: getRelativeLocaleUrl(lang, 'climbing-guide'), title: header.climbingGuide },
+  { href: getRelativeLocaleUrl(lang, 'climbing-guide'), title: climbingGuide },
   { href: getLocaleAnchorUrl(lang, 'our-cause'), title: ourCause },
   { href: getLocaleAnchorUrl(lang, 'about-us'), title: aboutUs },
   { href: getLocaleAnchorUrl(lang, 'events-section'), title: tetevenClimb },
@@ -33,14 +34,14 @@ const menuItems = [
         />
       </a>
       <div
-        class="hidden flex-wrap justify-center gap-x-3 gap-y-1 px-2 lg:flex lg:gap-x-5 xl:gap-x-8 2xl:gap-x-[46px] tablet-landscape:flex"
+        class="hidden flex-wrap justify-center gap-x-3 gap-y-1 px-2 lg:flex xl:gap-x-8 2xl:gap-x-[46px] tablet-landscape:flex"
       >
         {
           menuItems.map(({ href, title }) => {
             return (
               <a
                 href={href}
-                class="whitespace-nowrap text-base font-normal text-white xl:text-xl 2xl:text-[22px]"
+                class="whitespace-nowrap px-0.5 text-sm font-normal text-white lg:text-base xl:text-xl 2xl:px-1 2xl:text-[22px]"
               >
                 {title}
               </a>

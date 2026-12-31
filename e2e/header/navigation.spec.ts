@@ -12,7 +12,7 @@ const NAV_LABELS = [
   'About Us',
   'Teteven Climb',
   'Products',
-  // 'Climbing Guide',
+  'Climbing Guide',
   'Contact us',
 ] as const
 
@@ -21,7 +21,7 @@ const NAV_ITEMS = [
   { name: 'About Us', href: '/en/#about-us' },
   { name: 'Teteven Climb', href: '/en/#events-section' },
   { name: 'Products', href: '/en/products/' },
-  // { name: 'Climbing Guide', href: '/en/climbing-guide/' },
+  { name: 'Climbing Guide', href: '/en/climbing-guide/' },
   { name: 'Contact us', href: '/en/#contact-us' },
 ] as const
 
@@ -215,6 +215,21 @@ test.describe('Mobile menu button opens and closes the menu', () => {
 })
 
 test.describe('Header navigation destinations', () => {
+  test(
+    'opens the Bulgarian climbing guide from the mobile menu',
+    { tag: '@mobile-smoke' },
+    async ({ page }) => {
+      await page.setViewportSize(VIEWPORTS.phone)
+      await page.goto('/bg/')
+      const { menu } = await openMobileMenu(page)
+      await menu.getByRole('menuitem', { name: 'Катерачен гидовник' }).click()
+      await expect(page).toHaveURL('/bg/climbing-guide/')
+      await expect(
+        page.getByRole('heading', { name: 'Катерачен гидовник за Тетевен' }),
+      ).toBeVisible()
+    },
+  )
+
   test('desktop: visible nav links point to the expected sections', async ({
     page,
   }) => {
